@@ -3,6 +3,7 @@ services:
     name: eden-dashboard-api
     runtime: docker
     plan: free
+    region: virginia
     dockerfilePath: ./backend/Dockerfile
     dockerContext: ./backend
     healthCheckPath: /health
