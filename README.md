@@ -59,16 +59,17 @@ npm run dev
 Open http://localhost:5173 and enter your access key (the `APP_API_KEY` value). The key is stored
 only in your browser, never in the code or the build.
 
-## Deploy the frontend (Cloudflare Pages)
+## Deploy the frontend (Cloudflare)
 
-Connect this repo in Cloudflare Pages with:
+Connect this repo in Cloudflare **Workers & Pages** with:
 
 - **Root directory:** `frontend`
 - **Build command:** `npm run build`
-- **Output directory:** `dist`
-- **Environment variable:** `VITE_API_BASE_URL=https://<your-render-service>.onrender.com`
+- **Deploy command (Workers):** `npx wrangler deploy` (uses `frontend/wrangler.jsonc`)
+  or **Output directory (Pages):** `dist`
+- **Build variables:** `VITE_API_BASE_URL=https://<your-render-service>.onrender.com`, `NODE_VERSION=22`
 
-Then add the Pages URL (e.g. `https://eden-dashboard.pages.dev`) to `CORS_ORIGINS` on Render.
+Then add the site URL (e.g. `https://eden-dashboard.<account>.workers.dev`) to `CORS_ORIGINS` on Render.
 
 ## License
 

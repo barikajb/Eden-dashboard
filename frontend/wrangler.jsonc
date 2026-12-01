@@ -1,0 +1,10 @@
+// Cloudflare Workers static-site config (used by `npx wrangler deploy`).
+{
+  "name": "eden-dashboard",
+  "compatibility_date": "2026-06-01",
+  "assets": {
+    "directory": "./dist",
+    // serve index.html for client-side routes
+    "not_found_handling": "single-page-application"
+  }
+}
