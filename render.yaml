@@ -1,0 +1,23 @@
+services:
+  - type: web
+    name: eden-dashboard-api
+    runtime: docker
+    plan: free
+    dockerfilePath: ./backend/Dockerfile
+    dockerContext: ./backend
+    healthCheckPath: /health
+    envVars:
+      - key: DATABASE_URL
+        sync: false
+      - key: GOOGLE_PLACES_API_KEY
+        sync: false
+      - key: APP_API_KEY
+        sync: false
+      - key: CORS_ORIGINS
+        sync: false
+      - key: DB_STATEMENT_CACHE_SIZE
+        value: "0"
+      - key: AUDIT_CONCURRENCY
+        value: "3"
+      - key: PLAYWRIGHT_CONCURRENCY
+        value: "1"

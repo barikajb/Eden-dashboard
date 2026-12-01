@@ -20,7 +20,34 @@ websites, AI chatbots, or online ordering.
    python -m app.migrate
    ```
 
-_Backend, frontend, and deployment instructions will be added as those parts are built._
+## Run the backend locally
+
+```bash
+cd backend
+.venv\Scripts\activate
+python -m playwright install chromium   # one-time
+uvicorn app.main:app --reload
+```
+
+All `/api/*` routes require the header `X-API-Key: <APP_API_KEY>`. Five wrong keys from one IP
+(or 30 overall) within 15 minutes lock out further attempts for 15 minutes.
+
+| Method | Path | Purpose |
+| --- | --- | --- |
+| POST | `/api/batches/pull` | `{location, industry, force_refresh}`: returns a cached batch (0 API calls) or pulls from Google Places |
+| GET | `/api/batches` | Saved searches, newest first |
+| GET | `/api/batches/{id}/progress` | Audit progress counts for a batch |
+| GET | `/api/businesses` | Lead explorer with filters |
+| GET | `/api/businesses/facets` | Distinct zip codes and industries |
+| PATCH | `/api/businesses/{place_id}` | Update `call_status` / `caller_notes` |
+
+## Deploy the backend (Render)
+
+The repo includes `render.yaml` (Docker, free plan). Create a Blueprint from this repo on Render,
+then set `DATABASE_URL`, `GOOGLE_PLACES_API_KEY`, `APP_API_KEY`, and `CORS_ORIGINS` in the dashboard.
+Migrations run automatically on each start.
+
+_Frontend instructions will be added once it is built._
 
 ## License
 

@@ -51,6 +51,8 @@ CREATE TABLE businesses (
     has_online_ordering  BOOLEAN,
     has_ssl              BOOLEAN,
     is_mobile_friendly   BOOLEAN,
+    chatbot_vendor       TEXT,   -- e.g. 'Intercom', 'Tidio' (pitch context)
+    ordering_provider    TEXT,   -- e.g. 'Toast', 'DoorDash' (pitch context)
 
     -- tracking
     audit_status         TEXT NOT NULL DEFAULT 'pending'
