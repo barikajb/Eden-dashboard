@@ -28,7 +28,8 @@ BROWSER_HEADERS = {
     "Accept-Language": "en-US,en;q=0.9",
 }
 MAX_HTML_CHARS = 3_000_000
-SITE_TIMEOUT_SECONDS = 75
+# Upper bound per site, including time spent waiting for the shared browser.
+SITE_TIMEOUT_SECONDS = 180
 
 
 def normalize_url(url: str) -> str:
@@ -109,8 +110,22 @@ class BrowserPool:
         self._pw = None
 
 
+def _merge(fast: AuditResult, deep: AuditResult) -> AuditResult:
+    """Combine the httpx result with the rendered-page result (a feature found by either counts)."""
+    chatbot = fast.chatbot_vendor or deep.chatbot_vendor
+    ordering = fast.ordering_provider or deep.ordering_provider
+    return AuditResult(
+        has_ssl=fast.has_ssl,  # httpx validated the certificate; keep its verdict
+        is_mobile_friendly=fast.is_mobile_friendly or deep.is_mobile_friendly,
+        has_ai_chatbot=chatbot is not None,
+        chatbot_vendor=chatbot,
+        has_online_ordering=ordering is not None,
+        ordering_provider=ordering,
+    )
+
+
 async def audit_site(
-    url: str, client: httpx.AsyncClient, browser: BrowserPool, timeout_s: float
+    url: str, client: httpx.AsyncClient, browser: BrowserPool, timeout_s: float, deep: bool = False
 ) -> AuditResult:
     url = normalize_url(url)
     cert_invalid = False
@@ -142,6 +157,23 @@ async def audit_site(
 
     use_browser = (not fetched) or needs_browser(status_code, html)
     resource_urls: list[str] = []
+
+    if not use_browser:
+        if status_code >= 400:
+            raise RuntimeError(f"HTTP {status_code}")
+        fast = analyze(html, final_url)
+        if cert_invalid:
+            fast.has_ssl = False
+        if not deep or (fast.has_ai_chatbot and fast.has_online_ordering):
+            return fast
+        try:
+            d_url, d_html, d_urls = await browser.render(
+                final_url, timeout_s=timeout_s * 2, ignore_https_errors=cert_invalid
+            )
+        except Exception as exc:  # noqa: BLE001
+            log.info("Deep check failed for %s, keeping fast result: %s", url, exc)
+            return fast
+        return _merge(fast, analyze(d_html[:MAX_HTML_CHARS], d_url, d_urls))
 
     if use_browser:
         try:
@@ -219,7 +251,13 @@ class AuditWorker:
         pool = get_pool()
         try:
             result = await asyncio.wait_for(
-                audit_site(website_url, self.client, self.browser, self.settings.audit_http_timeout_seconds),
+                audit_site(
+                    website_url,
+                    self.client,
+                    self.browser,
+                    self.settings.audit_http_timeout_seconds,
+                    deep=self.settings.deep_audit,
+                ),
                 timeout=SITE_TIMEOUT_SECONDS,
             )
         except Exception as exc:  # noqa: BLE001

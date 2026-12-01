@@ -16,6 +16,9 @@ class Settings(BaseSettings):
     audit_concurrency: int = 3
     playwright_concurrency: int = 1
     audit_http_timeout_seconds: float = 12.0
+    # Re-check sites in headless Chromium when the fast fetch finds no chatbot or no
+    # online ordering, to catch widgets injected by JavaScript / tag managers. Slower.
+    deep_audit: bool = True
     db_statement_cache_size: int = 0
 
     # brute-force protection for the shared access key

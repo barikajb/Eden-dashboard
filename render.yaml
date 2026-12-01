@@ -22,3 +22,5 @@ services:
         value: "3"
       - key: PLAYWRIGHT_CONCURRENCY
         value: "1"
+      - key: DEEP_AUDIT
+        value: "true"
