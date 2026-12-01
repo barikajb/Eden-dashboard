@@ -47,7 +47,28 @@ The repo includes `render.yaml` (Docker, free plan). Create a Blueprint from thi
 then set `DATABASE_URL`, `GOOGLE_PLACES_API_KEY`, `APP_API_KEY`, and `CORS_ORIGINS` in the dashboard.
 Migrations run automatically on each start.
 
-_Frontend instructions will be added once it is built._
+## Run the frontend locally
+
+```bash
+cd frontend
+copy .env.example .env      # set VITE_API_BASE_URL if the API isn't on localhost:8000
+npm install
+npm run dev
+```
+
+Open http://localhost:5173 and enter your access key (the `APP_API_KEY` value). The key is stored
+only in your browser, never in the code or the build.
+
+## Deploy the frontend (Cloudflare Pages)
+
+Connect this repo in Cloudflare Pages with:
+
+- **Root directory:** `frontend`
+- **Build command:** `npm run build`
+- **Output directory:** `dist`
+- **Environment variable:** `VITE_API_BASE_URL=https://<your-render-service>.onrender.com`
+
+Then add the Pages URL (e.g. `https://eden-dashboard.pages.dev`) to `CORS_ORIGINS` on Render.
 
 ## License
 
