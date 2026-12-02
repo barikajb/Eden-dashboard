@@ -30,6 +30,20 @@ BROWSER_HEADERS = {
 MAX_HTML_CHARS = 3_000_000
 # Upper bound per site, including time spent waiting for the shared browser.
 SITE_TIMEOUT_SECONDS = 180
+# A site whose audit has started this many times without finishing is assumed to
+# crash the server (e.g. Chromium exceeding the memory limit) and is marked failed.
+MAX_AUDIT_ATTEMPTS = 2
+# Keep Chromium within a 512 MB instance.
+CHROMIUM_ARGS = [
+    "--disable-dev-shm-usage",
+    "--no-sandbox",
+    "--disable-gpu",
+    "--disable-extensions",
+    "--disable-background-networking",
+    "--renderer-process-limit=1",
+    "--js-flags=--max-old-space-size=192",
+]
+BLOCKED_RESOURCE_TYPES = ("image", "media", "font", "stylesheet")
 
 
 def normalize_url(url: str) -> str:
@@ -56,10 +70,7 @@ class BrowserPool:
 
             if self._pw is None:
                 self._pw = await async_playwright().start()
-            self._browser = await self._pw.chromium.launch(
-                headless=True,
-                args=["--disable-dev-shm-usage", "--no-sandbox", "--disable-gpu"],
-            )
+            self._browser = await self._pw.chromium.launch(headless=True, args=CHROMIUM_ARGS)
             return self._browser
 
     async def render(self, url: str, timeout_s: float, ignore_https_errors: bool) -> tuple[str, str, list[str]]:
@@ -78,7 +89,7 @@ class BrowserPool:
                 page = await context.new_page()
 
                 async def block_heavy(route):
-                    if route.request.resource_type in ("image", "media", "font"):
+                    if route.request.resource_type in BLOCKED_RESOURCE_TYPES:
                         await route.abort()
                     else:
                         await route.continue_()
@@ -225,7 +236,20 @@ class AuditWorker:
         while True:
             try:
                 self._wake.clear()
-                rows = await get_pool().fetch(
+                pool = get_pool()
+                # Give up on sites that were picked up repeatedly but never finished:
+                # the process died mid-audit (typically out of memory) each time.
+                await pool.execute(
+                    """
+                    UPDATE businesses
+                    SET audit_status = 'failed',
+                        audit_error = 'Audit crashed the server repeatedly (likely out of memory); skipped',
+                        audit_attempts = 0, last_audited_at = now()
+                    WHERE audit_status = 'pending' AND audit_attempts >= $1
+                    """,
+                    MAX_AUDIT_ATTEMPTS,
+                )
+                rows = await pool.fetch(
                     """
                     SELECT place_id, website_url FROM businesses
                     WHERE audit_status = 'pending' AND website_url IS NOT NULL
@@ -240,6 +264,11 @@ class AuditWorker:
                     except asyncio.TimeoutError:
                         pass
                     continue
+                # Record the attempt before starting, so it counts even if we crash.
+                await pool.execute(
+                    "UPDATE businesses SET audit_attempts = audit_attempts + 1 WHERE place_id = ANY($1::text[])",
+                    [r["place_id"] for r in rows],
+                )
                 await asyncio.gather(*(self._audit_one(r["place_id"], r["website_url"]) for r in rows))
             except asyncio.CancelledError:
                 raise
@@ -266,7 +295,7 @@ class AuditWorker:
             await pool.execute(
                 """
                 UPDATE businesses
-                SET audit_status = 'failed', audit_error = $2, last_audited_at = now()
+                SET audit_status = 'failed', audit_error = $2, audit_attempts = 0, last_audited_at = now()
                 WHERE place_id = $1 AND audit_status = 'pending'
                 """,
                 place_id,
@@ -280,7 +309,7 @@ class AuditWorker:
             SET has_ssl = $2, is_mobile_friendly = $3,
                 has_ai_chatbot = $4, chatbot_vendor = $5,
                 has_online_ordering = $6, ordering_provider = $7,
-                audit_status = 'completed', audit_error = NULL, last_audited_at = now()
+                audit_status = 'completed', audit_error = NULL, audit_attempts = 0, last_audited_at = now()
             WHERE place_id = $1 AND audit_status = 'pending'
             """,
             place_id,
