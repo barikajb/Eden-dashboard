@@ -8,7 +8,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from .auth import get_current_user
 from .config import get_settings
 from .db import close_pool, init_pool
-from .routers import auth, batches, businesses, call_logs, commissions, deals
+from .routers import auth, batches, bookings, businesses, call_logs, commissions, deals
 from .services.auditor import AuditWorker
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
@@ -47,8 +47,9 @@ async def health():
     return {"ok": True}
 
 
-# login handles its own auth
+# login and the Cal.com webhook (signature-checked) handle their own auth
 app.include_router(auth.router)
+app.include_router(bookings.router)
 
 signed_in = [Depends(get_current_user)]
 app.include_router(batches.router, dependencies=signed_in)

@@ -45,6 +45,16 @@ function DealCard({ deal, onOpen, onMove, dragging, setDragging }) {
         </span>
         {deal.last_call_at && <span>· called {timeAgo(deal.last_call_at)}</span>}
       </div>
+      {deal.next_meeting_at && (
+        <p className="mt-1.5 flex items-center gap-2 text-[11px] text-violet-300">
+          <span className="whitespace-nowrap">📅 {formatDateTime(deal.next_meeting_at)}</span>
+          {deal.next_meeting_url && (
+            <a href={deal.next_meeting_url} target="_blank" rel="noopener noreferrer" className="ml-auto font-medium text-accent-2 hover:underline">
+              Join
+            </a>
+          )}
+        </p>
+      )}
       {deal.next_follow_up && (
         <p className={`mt-1 text-[11px] ${overdue ? "text-amber-300" : "text-accent-2"}`}>
           {overdue ? "Follow-up overdue · " : "Follow up "}

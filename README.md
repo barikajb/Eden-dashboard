@@ -104,6 +104,20 @@ Google Meet link and emails the invite, so the backend needs no Google credentia
 - To embed a different event, set `VITE_CAL_LINK=<username>/<event-slug>` in `frontend/.env.production` and rebuild.
   The default lives in `frontend/src/lib/booking.js`.
 
+**Bookings create deals automatically** (Cal.com webhook, migration `004_bookings.sql`):
+1. Set `CAL_WEBHOOK_SECRET` on Render to a long random value.
+2. In Cal.com, go to **Settings → Developer → Webhooks → New**. Use subscriber URL
+   `https://eden-dashboard-api.onrender.com/api/webhooks/cal` and the same secret, with triggers
+   **Booking Created, Booking Rescheduled, Booking Cancelled**.
+3. Recommended: add booking questions to the event, a required **Business name** (identifier `business_name`)
+   and a **Phone** question (`attendeePhoneNumber`), so bookings match the right lead.
+
+Each booking is matched to a lead by previous booking email, then phone number, then exact business name.
+If nothing matches, it's added as a new lead with industry "inbound booking (cal.com)".
+The lead's open deal moves forward to **Meeting Booked**; if there isn't one, a new unassigned deal is created.
+The meeting time and Meet link appear on the pipeline card and in the lead panel. Reschedules and cancellations
+are tracked, and duplicate deliveries are ignored.
+
 ### Logo
 `frontend/public/logo.svg` (the sidebar and booking page) and `frontend/public/favicon.svg` hold the Eden.xi Ξ leaf.
 To change the logo, replace those files.

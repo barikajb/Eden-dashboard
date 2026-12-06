@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { useAuth } from "../auth/AuthContext.jsx";
 import {
+  useBookings,
   useCallLogs,
   useCreateCallLog,
   useCreateDeal,
@@ -42,6 +43,7 @@ export default function BusinessDrawer({ business, deal: dealProp, onClose }) {
         <>
           <ContactSection b={business} />
           <DealSection placeId={placeId} deal={deal} loading={!dealProp && lookup.isLoading} />
+          <Meetings placeId={placeId} />
           <CallLogForm placeId={placeId} />
           <CallHistory placeId={placeId} />
         </>
@@ -351,7 +353,7 @@ function CallHistory({ placeId }) {
           <li key={l.id} className="rounded-xl border border-line bg-ink-900/60 p-3 text-sm">
             <div className="flex flex-wrap items-center gap-2">
               <Pill className={outcomeTone(l.outcome)}>{l.outcome}</Pill>
-              <span className="text-slate-400">{l.rep_name ?? "Former user"}</span>
+              <span className="text-slate-400">{l.rep_name ?? (l.source === "cal.com" ? "Cal.com booking" : "Former user")}</span>
               <span className="ml-auto text-xs text-slate-500" title={new Date(l.created_at).toLocaleString()}>
                 {timeAgo(l.created_at)}
               </span>
@@ -362,6 +364,57 @@ function CallHistory({ placeId }) {
             )}
           </li>
         ))}
+      </ol>
+    </Section>
+  );
+}
+
+const MEETING_STATUS = {
+  booked: "bg-violet-500/15 text-violet-300 ring-violet-400/30",
+  rescheduled: "bg-slate-500/15 text-slate-400 ring-slate-400/30",
+  cancelled: "bg-rose-500/15 text-rose-300 ring-rose-400/30",
+};
+
+/** Meetings booked through the public Cal.com page (hidden when there are none). */
+function Meetings({ placeId }) {
+  const bookings = useBookings(placeId);
+  const list = bookings.data ?? [];
+  if (list.length === 0) return null;
+  return (
+    <Section title={`Meetings (${list.length})`}>
+      <ol className="space-y-2">
+        {list.map((m) => {
+          const upcoming = m.status === "booked" && new Date(m.start_time) > new Date(Date.now() - 3600_000);
+          return (
+            <li key={m.id} className={`rounded-xl border p-3 text-sm ${upcoming ? "glow-card border-accent/40 bg-ink-800" : "border-line bg-ink-900/60"}`}>
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="font-medium text-white">{formatDateTime(m.start_time)}</span>
+                <Pill className={MEETING_STATUS[m.status]}>{m.status}</Pill>
+                {upcoming && m.meet_url && (
+                  <a href={m.meet_url} target="_blank" rel="noopener noreferrer" className="btn-primary ml-auto px-2.5 py-1 text-xs">
+                    Join Meet
+                  </a>
+                )}
+              </div>
+              <p className="mt-1 text-slate-400">
+                {m.contact_name}
+                {m.contact_email && (
+                  <>
+                    {" · "}
+                    <a href={`mailto:${m.contact_email}`} className="text-accent-2 hover:underline">{m.contact_email}</a>
+                  </>
+                )}
+                {m.contact_phone && (
+                  <>
+                    {" · "}
+                    <a href={telHref(m.contact_phone)} className="text-accent-2 hover:underline">{m.contact_phone}</a>
+                  </>
+                )}
+              </p>
+              {m.notes && <p className="mt-1 whitespace-pre-wrap text-slate-300">{m.notes}</p>}
+            </li>
+          );
+        })}
       </ol>
     </Section>
   );

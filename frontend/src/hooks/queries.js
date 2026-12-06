@@ -73,6 +73,14 @@ export function useCallLogs(businessId) {
   });
 }
 
+export function useBookings(businessId) {
+  return useQuery({
+    queryKey: ["bookings", businessId],
+    queryFn: () => api.listBookings(businessId),
+    enabled: Boolean(businessId),
+  });
+}
+
 export function useCommissions() {
   return useQuery({ queryKey: ["commissions"], queryFn: api.commissions });
 }

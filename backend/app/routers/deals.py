@@ -21,17 +21,26 @@ SELECT d.id, d.business_id, d.assigned_rep_id, u.name AS assigned_rep_name,
        b.name AS business_name, b.phone_number, b.address, b.zip_code, b.industry, b.website_url,
        last_call.created_at AS last_call_at,
        last_call.outcome AS last_call_outcome,
-       last_call.next_follow_up
+       last_call.next_follow_up,
+       meeting.start_time AS next_meeting_at,
+       meeting.meet_url AS next_meeting_url
 FROM deals d
 JOIN businesses b ON b.place_id = d.business_id
 LEFT JOIN users u ON u.id = d.assigned_rep_id
 LEFT JOIN LATERAL (
     SELECT c.created_at, c.outcome, c.next_follow_up
     FROM call_logs c
-    WHERE c.business_id = d.business_id
+    WHERE c.business_id = d.business_id AND c.source = 'manual'
     ORDER BY c.created_at DESC
     LIMIT 1
 ) last_call ON true
+LEFT JOIN LATERAL (
+    SELECT bk.start_time, bk.meet_url
+    FROM bookings bk
+    WHERE bk.deal_id = d.id AND bk.status = 'booked' AND bk.start_time > now() - interval '1 hour'
+    ORDER BY bk.start_time
+    LIMIT 1
+) meeting ON true
 """
 
 

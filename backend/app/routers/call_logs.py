@@ -19,7 +19,7 @@ OUTCOME_TO_STAGE = {"Demo Sent": "Demo Sent", "Meeting Booked": "Meeting Booked"
 STAGE_ORDER = {"Cold": 0, "Demo Sent": 1, "Meeting Booked": 2}
 
 LOG_SELECT = """
-SELECT c.id, c.business_id, c.rep_id, u.name AS rep_name, c.outcome, c.notes, c.next_follow_up, c.created_at
+SELECT c.id, c.business_id, c.rep_id, u.name AS rep_name, c.source, c.outcome, c.notes, c.next_follow_up, c.created_at
 FROM call_logs c
 LEFT JOIN users u ON u.id = c.rep_id
 """

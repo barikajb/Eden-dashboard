@@ -130,26 +130,25 @@ def _user_from_row(row) -> CurrentUser:
     return CurrentUser(id=row["id"], name=row["name"], email=row["email"], role=row["role"])
 
 
-_owner_cache: CurrentUser | None = None
-
-
 async def ensure_owner_user() -> CurrentUser:
-    """The built-in admin that the shared access key signs in as (created on first use)."""
-    global _owner_cache
-    if _owner_cache is not None:
-        return _owner_cache
-    row = await get_pool().fetchrow(
-        f"""
-        INSERT INTO users (name, email, password_hash, role)
-        VALUES ($1, $2, NULL, 'admin')
-        ON CONFLICT ((lower(email))) DO UPDATE SET role = 'admin', is_active = true
-        RETURNING {USER_COLUMNS}
-        """,
-        get_settings().owner_name,
-        OWNER_EMAIL,
-    )
-    _owner_cache = _user_from_row(row)
-    return _owner_cache
+    """The built-in admin that the shared access key signs in as (created on first use).
+
+    Looked up every time (not cached) so it stays correct if the row is ever recreated.
+    """
+    pool = get_pool()
+    row = await pool.fetchrow(f"SELECT {USER_COLUMNS} FROM users WHERE lower(email) = $1", OWNER_EMAIL)
+    if row is None or row["role"] != "admin" or not row["is_active"]:
+        row = await pool.fetchrow(
+            f"""
+            INSERT INTO users (name, email, password_hash, role)
+            VALUES ($1, $2, NULL, 'admin')
+            ON CONFLICT ((lower(email))) DO UPDATE SET role = 'admin', is_active = true
+            RETURNING {USER_COLUMNS}
+            """,
+            get_settings().owner_name,
+            OWNER_EMAIL,
+        )
+    return _user_from_row(row)
 
 
 def create_token(user: CurrentUser) -> str:

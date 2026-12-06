@@ -33,6 +33,9 @@ class Settings(BaseSettings):
     # display name of the built-in admin you become when you sign in with APP_API_KEY
     owner_name: str = "Owner"
 
+    # Cal.com webhook signing secret (Cal.com -> Settings -> Developer -> Webhooks)
+    cal_webhook_secret: str = ""
+
     @property
     def jwt_signing_key(self) -> str:
         if self.jwt_secret:

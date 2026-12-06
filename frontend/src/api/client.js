@@ -105,4 +105,5 @@ export const api = {
   listCallLogs: (businessId) => request(`/api/call-logs/${encodeURIComponent(businessId)}`),
   createCallLog: (payload) => request("/api/call-logs", { method: "POST", body: payload }),
   commissions: () => request("/api/commissions/summary"),
+  listBookings: (businessId) => request(`/api/bookings/${encodeURIComponent(businessId)}`),
 };
