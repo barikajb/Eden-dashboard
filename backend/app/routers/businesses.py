@@ -76,8 +76,10 @@ async def list_businesses(
 
     params.append(limit)
     sql = f"""
-        SELECT {COLUMNS}
+        SELECT {COLUMNS}, od.id AS open_deal_id, od.stage AS open_deal_stage
         FROM businesses b
+        LEFT JOIN deals od
+               ON od.business_id = b.place_id AND od.stage IN ('Cold', 'Demo Sent', 'Meeting Booked')
         {"WHERE " + " AND ".join(where) if where else ""}
         ORDER BY b.review_count DESC, b.name
         LIMIT ${len(params)}

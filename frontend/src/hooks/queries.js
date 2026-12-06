@@ -46,9 +46,114 @@ export function useUpdateBusiness() {
       ctx?.snapshots.forEach(([key, data]) => qc.setQueryData(key, data));
     },
     onSuccess: (updated) => {
+      // merge: the PATCH response has no open_deal_* fields
       qc.setQueriesData({ queryKey: ["businesses"] }, (old) =>
-        Array.isArray(old) ? old.map((b) => (b.place_id === updated.place_id ? updated : b)) : old,
+        Array.isArray(old) ? old.map((b) => (b.place_id === updated.place_id ? { ...b, ...updated } : b)) : old,
       );
     },
+  });
+}
+
+// ---------------------------------------------------------------------------
+// CRM
+// ---------------------------------------------------------------------------
+export function useUsers() {
+  return useQuery({ queryKey: ["users"], queryFn: api.listUsers, staleTime: 60_000 });
+}
+
+export function useDeals(params = {}, { enabled = true } = {}) {
+  return useQuery({ queryKey: ["deals", params], queryFn: () => api.listDeals(params), enabled });
+}
+
+export function useCallLogs(businessId) {
+  return useQuery({
+    queryKey: ["callLogs", businessId],
+    queryFn: () => api.listCallLogs(businessId),
+    enabled: Boolean(businessId),
+  });
+}
+
+export function useCommissions() {
+  return useQuery({ queryKey: ["commissions"], queryFn: api.commissions });
+}
+
+/** Put a saved deal into every cached deal list (and refresh what depends on it). */
+function useDealCacheSync() {
+  const qc = useQueryClient();
+  return (deal) => {
+    qc.setQueriesData({ queryKey: ["deals"] }, (old) =>
+      Array.isArray(old) ? old.map((d) => (d.id === deal.id ? deal : d)) : old,
+    );
+    qc.invalidateQueries({ queryKey: ["deals"] });
+    qc.invalidateQueries({ queryKey: ["commissions"] });
+    qc.invalidateQueries({ queryKey: ["businesses"] });
+  };
+}
+
+export function useCreateDeal() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: api.createDeal,
+    onSuccess: (deal) => {
+      qc.setQueriesData({ queryKey: ["businesses"] }, (old) =>
+        Array.isArray(old)
+          ? old.map((b) =>
+              b.place_id === deal.business_id ? { ...b, open_deal_id: deal.id, open_deal_stage: deal.stage } : b,
+            )
+          : old,
+      );
+      qc.invalidateQueries({ queryKey: ["deals"] });
+    },
+  });
+}
+
+/** PATCH a deal; moves the card on the board immediately and rolls back on error. */
+export function useUpdateDeal() {
+  const qc = useQueryClient();
+  const sync = useDealCacheSync();
+  return useMutation({
+    mutationFn: ({ id, patch }) => api.updateDeal(id, patch),
+    onMutate: async ({ id, patch }) => {
+      await qc.cancelQueries({ queryKey: ["deals"] });
+      const snapshots = qc.getQueriesData({ queryKey: ["deals"] });
+      qc.setQueriesData({ queryKey: ["deals"] }, (old) =>
+        Array.isArray(old) ? old.map((d) => (d.id === id ? { ...d, ...patch } : d)) : old,
+      );
+      return { snapshots };
+    },
+    onError: (_err, _vars, ctx) => ctx?.snapshots.forEach(([key, data]) => qc.setQueryData(key, data)),
+    onSuccess: sync,
+  });
+}
+
+export function useCreateCallLog() {
+  const qc = useQueryClient();
+  const sync = useDealCacheSync();
+  return useMutation({
+    mutationFn: api.createCallLog,
+    onSuccess: ({ log, deal }) => {
+      qc.setQueryData(["callLogs", log.business_id], (old) => (Array.isArray(old) ? [log, ...old] : [log]));
+      if (deal) sync(deal);
+      else {
+        qc.invalidateQueries({ queryKey: ["deals"] });
+        qc.invalidateQueries({ queryKey: ["businesses"] });
+      }
+    },
+  });
+}
+
+export function useCreateUser() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: api.createUser,
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["users"] }),
+  });
+}
+
+export function useUpdateUser() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, patch }) => api.updateUser(id, patch),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["users"] }),
   });
 }

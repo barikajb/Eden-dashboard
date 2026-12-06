@@ -1,25 +1,41 @@
-"""Shared access-key check with brute-force lockout.
+"""Authentication: per-user JWT logins, plus the original shared access key.
 
-Every /api route requires the header  X-API-Key: <APP_API_KEY>.
-Wrong keys are counted per client IP and globally; past the limits the
-caller gets 429 until the lockout window passes.
+Two ways in:
+  * POST /api/auth/login with {email, password}  -> JWT for that user (admin or rep)
+  * POST /api/auth/login with {access_key}        -> JWT for the built-in Owner admin
+Every protected route accepts  Authorization: Bearer <jwt>.  The old
+X-API-Key header still works too and acts as the Owner admin.
+
+Wrong passwords / keys are counted per client IP and globally; past the limits
+the caller gets 429 until the lockout window passes.
 """
 
 import secrets
 import time
 from collections import defaultdict, deque
+from dataclasses import dataclass
+from datetime import datetime, timedelta, timezone
+from uuid import UUID
 
-from fastapi import Header, HTTPException, Request, status
+import bcrypt
+import jwt
+from fastapi import Depends, Header, HTTPException, Request, status
 
 from .config import get_settings
+from .db import get_pool
 
+OWNER_EMAIL = "owner@access-key"  # reserved: the user you become with APP_API_KEY
+
+# ---------------------------------------------------------------------------
+# brute-force lockout
+# ---------------------------------------------------------------------------
 _failures_by_ip: dict[str, deque[float]] = defaultdict(deque)
 _failures_global: deque[float] = deque()
 _locked_until_by_ip: dict[str, float] = {}
 _global_locked_until: float = 0.0
 
 
-def _client_ip(request: Request) -> str:
+def client_ip(request: Request) -> str:
     forwarded = request.headers.get("x-forwarded-for")
     if forwarded:
         return forwarded.split(",")[0].strip()
@@ -31,22 +47,18 @@ def _prune(q: deque[float], now: float, window: float) -> None:
         q.popleft()
 
 
-def require_api_key(request: Request, x_api_key: str | None = Header(default=None)) -> None:
+def check_lockout(request: Request) -> None:
+    now = time.monotonic()
+    if _global_locked_until > now or _locked_until_by_ip.get(client_ip(request), 0) > now:
+        raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS, "Too many failed attempts. Try again later.")
+
+
+def record_failure(request: Request) -> None:
     global _global_locked_until
     settings = get_settings()
     now = time.monotonic()
-    ip = _client_ip(request)
+    ip = client_ip(request)
     window = settings.auth_lockout_seconds
-
-    if _global_locked_until > now or _locked_until_by_ip.get(ip, 0) > now:
-        raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS, "Too many failed attempts. Try again later.")
-
-    if x_api_key is None:
-        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Missing access key")
-
-    if secrets.compare_digest(x_api_key.encode(), settings.app_api_key.encode()):
-        _failures_by_ip.pop(ip, None)
-        return
 
     ip_q = _failures_by_ip[ip]
     ip_q.append(now)
@@ -61,4 +73,138 @@ def require_api_key(request: Request, x_api_key: str | None = Header(default=Non
         _global_locked_until = now + window
         _failures_global.clear()
 
-    raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Invalid access key")
+
+def clear_failures(request: Request) -> None:
+    _failures_by_ip.pop(client_ip(request), None)
+
+
+def access_key_matches(key: str) -> bool:
+    return secrets.compare_digest(key.encode(), get_settings().app_api_key.encode())
+
+
+# ---------------------------------------------------------------------------
+# passwords
+# ---------------------------------------------------------------------------
+# Used when the email is unknown, so a miss costs the same time as a wrong password.
+_DUMMY_HASH = bcrypt.hashpw(b"not-a-real-password", bcrypt.gensalt()).decode()
+
+
+def hash_password(password: str) -> str:
+    if len(password.encode()) > 72:
+        raise ValueError("Password must be at most 72 bytes")
+    return bcrypt.hashpw(password.encode(), bcrypt.gensalt()).decode()
+
+
+def verify_password(password: str, password_hash: str | None) -> bool:
+    candidate = password.encode()[:72]
+    try:
+        ok = bcrypt.checkpw(candidate, (password_hash or _DUMMY_HASH).encode())
+    except ValueError:
+        return False
+    return ok and password_hash is not None
+
+
+# ---------------------------------------------------------------------------
+# users and tokens
+# ---------------------------------------------------------------------------
+@dataclass(frozen=True)
+class CurrentUser:
+    id: UUID
+    name: str
+    email: str
+    role: str
+
+    @property
+    def is_admin(self) -> bool:
+        return self.role == "admin"
+
+    def public(self) -> dict:
+        email = "" if self.email == OWNER_EMAIL else self.email
+        return {"id": str(self.id), "name": self.name, "email": email, "role": self.role}
+
+
+USER_COLUMNS = "id, name, email, role, is_active, password_hash"
+
+
+def _user_from_row(row) -> CurrentUser:
+    return CurrentUser(id=row["id"], name=row["name"], email=row["email"], role=row["role"])
+
+
+_owner_cache: CurrentUser | None = None
+
+
+async def ensure_owner_user() -> CurrentUser:
+    """The built-in admin that the shared access key signs in as (created on first use)."""
+    global _owner_cache
+    if _owner_cache is not None:
+        return _owner_cache
+    row = await get_pool().fetchrow(
+        f"""
+        INSERT INTO users (name, email, password_hash, role)
+        VALUES ($1, $2, NULL, 'admin')
+        ON CONFLICT ((lower(email))) DO UPDATE SET role = 'admin', is_active = true
+        RETURNING {USER_COLUMNS}
+        """,
+        get_settings().owner_name,
+        OWNER_EMAIL,
+    )
+    _owner_cache = _user_from_row(row)
+    return _owner_cache
+
+
+def create_token(user: CurrentUser) -> str:
+    settings = get_settings()
+    now = datetime.now(timezone.utc)
+    payload = {
+        "sub": str(user.id),
+        "role": user.role,
+        "iat": now,
+        "exp": now + timedelta(hours=settings.jwt_ttl_hours),
+    }
+    return jwt.encode(payload, settings.jwt_signing_key, algorithm="HS256")
+
+
+async def authenticate_password(email: str, password: str) -> CurrentUser | None:
+    row = await get_pool().fetchrow(
+        f"SELECT {USER_COLUMNS} FROM users WHERE lower(email) = lower($1)", email.strip()
+    )
+    ok = verify_password(password, row["password_hash"] if row else None)
+    if not ok or row is None or not row["is_active"]:
+        return None
+    return _user_from_row(row)
+
+
+async def get_current_user(
+    request: Request,
+    authorization: str | None = Header(default=None),
+    x_api_key: str | None = Header(default=None),
+) -> CurrentUser:
+    check_lockout(request)
+
+    if authorization and authorization.lower().startswith("bearer "):
+        token = authorization[7:].strip()
+        try:
+            payload = jwt.decode(token, get_settings().jwt_signing_key, algorithms=["HS256"])
+            user_id = UUID(payload["sub"])
+        except (jwt.PyJWTError, KeyError, ValueError):
+            raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Your session has expired. Please sign in again.")
+        # role/active are read fresh, so demoting or disabling a user takes effect immediately
+        row = await get_pool().fetchrow(f"SELECT {USER_COLUMNS} FROM users WHERE id = $1", user_id)
+        if row is None or not row["is_active"]:
+            raise HTTPException(status.HTTP_401_UNAUTHORIZED, "This account is no longer active.")
+        return _user_from_row(row)
+
+    if x_api_key is not None:
+        if access_key_matches(x_api_key):
+            clear_failures(request)
+            return await ensure_owner_user()
+        record_failure(request)
+        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Invalid access key")
+
+    raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Not signed in")
+
+
+async def require_admin(user: CurrentUser = Depends(get_current_user)) -> CurrentUser:
+    if not user.is_admin:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Admins only")
+    return user

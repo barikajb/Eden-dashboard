@@ -1,0 +1,56 @@
+import { useState } from "react";
+import { useOutletContext } from "react-router-dom";
+import { useAuth } from "../auth/AuthContext.jsx";
+import LeadExplorer from "../components/LeadExplorer.jsx";
+import PageHeader from "../components/PageHeader.jsx";
+import PullTab from "../components/PullTab.jsx";
+import { EMPTY_FILTERS } from "../lib/filters.js";
+
+export default function LeadFinderPage() {
+  const { filters, setFilters } = useOutletContext();
+  const { isAdmin } = useAuth();
+  const [tab, setTab] = useState("explore");
+
+  function openBatch(batchId) {
+    setFilters({ ...EMPTY_FILTERS, batchId });
+    setTab("explore");
+  }
+
+  const tabs = [
+    { id: "explore", label: "Saved leads" },
+    ...(isAdmin ? [{ id: "pull", label: "Pull new businesses" }] : []),
+  ];
+
+  return (
+    <>
+      <PageHeader
+        title="Lead Finder"
+        description="Local businesses missing a website, chatbot or online ordering — ready to call."
+        actions={
+          tabs.length > 1 && (
+            <div className="flex gap-1 rounded-xl border border-line bg-ink-900/70 p-1" role="tablist">
+              {tabs.map((t) => (
+                <button
+                  key={t.id}
+                  role="tab"
+                  aria-selected={tab === t.id}
+                  onClick={() => setTab(t.id)}
+                  className={`rounded-lg px-3 py-1.5 text-sm font-medium transition ${
+                    tab === t.id ? "bg-accent/20 text-accent-2 ring-1 ring-accent/40" : "text-slate-400 hover:text-white"
+                  }`}
+                >
+                  {t.label}
+                </button>
+              ))}
+            </div>
+          )
+        }
+      />
+      {tab === "explore" ? (
+        <LeadExplorer filters={filters} setFilters={setFilters} />
+      ) : (
+        <PullTab onOpenBatch={openBatch} />
+      )}
+    </>
+  );
+}

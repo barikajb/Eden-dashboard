@@ -4,12 +4,11 @@ import { api } from "../api/client.js";
 import { useBatchProgress } from "../hooks/queries.js";
 import { formatDate } from "../lib/format.js";
 
-const input =
-  "w-full rounded-lg border border-slate-300 px-3 py-2 focus:outline-none focus:ring-2 focus:ring-emerald-500";
+const input = "input";
 
 function AuditProgress({ batchId, onOpen }) {
   const { data, error } = useBatchProgress(batchId);
-  if (error) return <p className="text-sm text-red-600">{error.message}</p>;
+  if (error) return <p className="text-sm text-rose-300">{error.message}</p>;
   if (!data) return <p className="text-sm text-slate-500">Loading progress…</p>;
 
   const auditable = data.total - data.skipped_no_site;
@@ -20,12 +19,12 @@ function AuditProgress({ batchId, onOpen }) {
     <div className="space-y-3">
       <div className="flex justify-between text-sm">
         <span className="font-medium">{data.done ? "All audits finished" : "Auditing websites…"}</span>
-        <span className="text-slate-500">
+        <span className="text-slate-400">
           {finished} / {auditable} sites
         </span>
       </div>
-      <div className="h-2 rounded-full bg-slate-100 overflow-hidden">
-        <div className="h-full bg-emerald-500 transition-all duration-500" style={{ width: `${pct}%` }} />
+      <div className="h-2 overflow-hidden rounded-full bg-ink-900">
+        <div className="h-full bg-gradient-to-r from-accent to-accent-2 transition-all duration-500" style={{ width: `${pct}%` }} />
       </div>
       <dl className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-center">
         {[
@@ -34,15 +33,15 @@ function AuditProgress({ batchId, onOpen }) {
           ["Audited", data.completed],
           ["Unreachable", data.failed],
         ].map(([label, n]) => (
-          <div key={label} className="rounded-lg bg-slate-50 py-2">
+          <div key={label} className="rounded-lg border border-line bg-ink-900/70 py-2">
             <dt className="text-xs text-slate-500">{label}</dt>
-            <dd className="text-lg font-semibold">{n}</dd>
+            <dd className="text-lg font-semibold text-white">{n}</dd>
           </div>
         ))}
       </dl>
       <button
         onClick={() => onOpen(batchId)}
-        className="rounded-lg bg-emerald-600 text-white px-4 py-2 text-sm font-medium hover:bg-emerald-700"
+        className="btn-primary"
       >
         View leads{data.done ? "" : " (audits continue in the background)"}
       </button>
@@ -81,16 +80,16 @@ export default function PullTab({ onOpenBatch }) {
 
   return (
     <div className="max-w-2xl mx-auto space-y-4">
-      <form onSubmit={submit} className="bg-white rounded-xl border border-slate-200 p-5 space-y-4">
+      <form onSubmit={submit} className="card space-y-4 p-5">
         <div>
-          <h2 className="text-lg font-semibold">Pull New Businesses</h2>
+          <h2 className="text-lg font-semibold text-white">Pull New Businesses</h2>
           <p className="text-sm text-slate-500">
             Searches Google Places, keeps only operational businesses, and audits their websites.
           </p>
         </div>
         <div className="grid gap-4 sm:grid-cols-2">
           <label className="space-y-1">
-            <span className="text-sm font-medium">Location or Zip Code</span>
+            <span className="label">Location or Zip Code</span>
             <input
               className={input}
               value={location}
@@ -101,7 +100,7 @@ export default function PullTab({ onOpenBatch }) {
             />
           </label>
           <label className="space-y-1">
-            <span className="text-sm font-medium">Industry</span>
+            <span className="label">Industry</span>
             <input
               className={input}
               value={industry}
@@ -115,15 +114,15 @@ export default function PullTab({ onOpenBatch }) {
         <button
           type="submit"
           disabled={pull.isPending}
-          className="rounded-lg bg-emerald-600 text-white px-4 py-2 font-medium hover:bg-emerald-700 disabled:opacity-60"
+          className="btn-primary"
         >
           {pull.isPending ? "Searching… (the first request may take a minute if the server is asleep)" : "Search"}
         </button>
-        {pull.error && <p className="text-sm text-red-600">{pull.error.message}</p>}
+        {pull.error && <p className="text-sm text-rose-300">{pull.error.message}</p>}
       </form>
 
       {cached && (
-        <div className="bg-amber-50 border border-amber-200 rounded-xl p-5 space-y-3">
+        <div className="space-y-3 rounded-2xl border border-amber-400/30 bg-amber-500/10 p-5 text-amber-50">
           <p className="text-sm">
             You already pulled <strong>{cached.industry}</strong> in <strong>{cached.location_query}</strong> on{" "}
             {formatDate(cached.created_at)} ({cached.total_operational_found} operational businesses).
@@ -131,14 +130,14 @@ export default function PullTab({ onOpenBatch }) {
           <div className="flex flex-wrap gap-2">
             <button
               onClick={() => onOpenBatch(cached.id)}
-              className="rounded-lg bg-emerald-600 text-white px-4 py-2 text-sm font-medium hover:bg-emerald-700"
+              className="btn-primary"
             >
               Load Saved List (0 API credits)
             </button>
             <button
               onClick={() => pull.mutate(true)}
               disabled={pull.isPending}
-              className="rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-medium hover:bg-slate-50 disabled:opacity-60"
+              className="btn-ghost"
             >
               Force Refresh (uses API credits)
             </button>
@@ -147,8 +146,8 @@ export default function PullTab({ onOpenBatch }) {
       )}
 
       {result && (
-        <div className="bg-white rounded-xl border border-slate-200 p-5 space-y-3">
-          <p className="text-sm text-slate-600">
+        <div className="card space-y-3 p-5">
+          <p className="text-sm text-slate-300">
             Found <strong>{result.batch.total_operational_found}</strong> operational businesses using{" "}
             {result.api_calls} API {result.api_calls === 1 ? "call" : "calls"}.
           </p>

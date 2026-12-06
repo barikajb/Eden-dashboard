@@ -5,16 +5,16 @@ export default function SavedSearches({ batches, selected, onSelect }) {
 
   const item = (active) =>
     `w-full text-left rounded-lg px-3 py-2 text-sm ${
-      active ? "bg-emerald-50 text-emerald-900 ring-1 ring-emerald-200" : "hover:bg-slate-100"
+      active ? "bg-accent/15 text-white ring-1 ring-accent/40" : "text-slate-300 hover:bg-ink-700/60"
     }`;
 
   return (
-    <aside className="bg-white rounded-xl border border-slate-200 p-3 h-fit lg:sticky lg:top-4">
-      <h2 className="text-xs font-semibold uppercase tracking-wide text-slate-500 px-1 mb-2">Saved Searches</h2>
+    <aside className="card h-fit p-3 lg:sticky lg:top-6">
+      <h2 className="label mb-2 px-1">Saved Searches</h2>
 
       {/* Compact dropdown on small screens */}
       <select
-        className="lg:hidden w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+        className="input lg:hidden"
         value={selected}
         onChange={(e) => onSelect(e.target.value)}
       >
@@ -30,8 +30,8 @@ export default function SavedSearches({ batches, selected, onSelect }) {
         <button className={item(!selected)} onClick={() => onSelect("")}>
           <span className="font-medium">All Saved Businesses</span>
         </button>
-        {batches.isLoading && <p className="text-sm text-slate-400 px-3 py-2">Loading…</p>}
-        {batches.error && <p className="text-sm text-red-600 px-3 py-2">{batches.error.message}</p>}
+        {batches.isLoading && <p className="text-sm text-slate-500 px-3 py-2">Loading…</p>}
+        {batches.error && <p className="text-sm text-rose-300 px-3 py-2">{batches.error.message}</p>}
         {!batches.isLoading && list.length === 0 && (
           <p className="text-sm text-slate-400 px-3 py-2">No searches yet. Pull some businesses to start.</p>
         )}

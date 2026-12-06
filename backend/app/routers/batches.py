@@ -1,8 +1,9 @@
 import re
 from uuid import UUID
 
-from fastapi import APIRouter, HTTPException, Request
+from fastapi import APIRouter, Depends, HTTPException, Request
 
+from ..auth import require_admin
 from ..config import get_settings
 from ..db import get_pool
 from ..models import PullRequest
@@ -71,7 +72,7 @@ def _batch_dict(row) -> dict:
     }
 
 
-@router.post("/pull")
+@router.post("/pull", dependencies=[Depends(require_admin)])  # uses paid Places API credits
 async def pull_businesses(body: PullRequest, request: Request):
     settings = get_settings()
     pool = get_pool()

@@ -11,7 +11,7 @@ const TOGGLES = [
   ["notMobile", "Not Mobile-Friendly"],
 ];
 
-const input = "rounded-lg border border-slate-300 px-2.5 py-1.5 text-sm bg-white";
+const input = "input w-auto py-1.5";
 
 export default function FilterBar({ filters, setFilters }) {
   const facets = useFacets();
@@ -19,7 +19,7 @@ export default function FilterBar({ filters, setFilters }) {
   const isDirty = Object.keys(EMPTY_FILTERS).some((k) => k !== "batchId" && filters[k] !== EMPTY_FILTERS[k]);
 
   return (
-    <div className="bg-white rounded-xl border border-slate-200 p-3 space-y-3">
+    <div className="card space-y-3 p-4">
       <div className="flex flex-wrap gap-2 items-center">
         <select className={input} value={filters.zip} onChange={(e) => set("zip", e.target.value)} aria-label="Zip code">
           <option value="">Any zip code</option>
@@ -49,7 +49,7 @@ export default function FilterBar({ filters, setFilters }) {
             value={filters.minReviews}
             onChange={(e) => set("minReviews", e.target.value)}
           />
-          <span className="text-slate-400">–</span>
+          <span className="text-slate-600">–</span>
           <input
             type="number"
             min="0"
@@ -74,7 +74,7 @@ export default function FilterBar({ filters, setFilters }) {
 
         {isDirty && (
           <button
-            className="text-sm text-slate-500 hover:text-slate-800 underline"
+            className="text-sm text-slate-400 underline hover:text-white"
             onClick={() => setFilters((f) => ({ ...EMPTY_FILTERS, batchId: f.batchId }))}
           >
             Clear filters
@@ -88,10 +88,10 @@ export default function FilterBar({ filters, setFilters }) {
             key={key}
             aria-pressed={filters[key]}
             onClick={() => set(key, !filters[key])}
-            className={`rounded-full px-3 py-1 text-sm border ${
+            className={`rounded-full border px-3 py-1 text-sm transition ${
               filters[key]
-                ? "bg-emerald-600 border-emerald-600 text-white"
-                : "bg-white border-slate-300 text-slate-700 hover:border-slate-400"
+                ? "border-accent bg-accent/20 text-accent-2 shadow-[0_0_16px_-6px_rgb(14_165_233/0.9)]"
+                : "border-line bg-ink-900/60 text-slate-300 hover:border-line-strong hover:text-white"
             }`}
           >
             {label}

@@ -1,1 +1,127 @@
 @import "tailwindcss";
+
+/* Eden.xi palette: deep navy surfaces, blue-tinted hairlines, electric cyan accents */
+@theme {
+  --color-ink-950: #050b14;
+  --color-ink-900: #0a1324;
+  --color-ink-800: #0f1b33;
+  --color-ink-700: #16264a;
+  --color-ink-600: #1e3260;
+  --color-line: rgb(56 189 248 / 0.15);
+  --color-line-strong: rgb(56 189 248 / 0.35);
+  --color-accent: #0ea5e9;
+  --color-accent-2: #38bdf8;
+  --color-accent-3: #007bff;
+  --font-sans: "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+
+@layer base {
+  html {
+    color-scheme: dark;
+  }
+  body {
+    background:
+      radial-gradient(1200px 600px at 10% -10%, rgb(14 165 233 / 0.10), transparent 60%),
+      radial-gradient(900px 500px at 110% 10%, rgb(0 123 255 / 0.08), transparent 60%),
+      var(--color-ink-950);
+    background-attachment: fixed;
+  }
+  ::selection {
+    background: rgb(56 189 248 / 0.35);
+  }
+  input[type="date"]::-webkit-calendar-picker-indicator,
+  input[type="datetime-local"]::-webkit-calendar-picker-indicator {
+    filter: invert(0.8);
+  }
+}
+
+/* shared building blocks (Tailwind v4 custom utilities) */
+@utility card {
+  @apply rounded-2xl border border-line bg-ink-800/80 backdrop-blur-sm;
+}
+@utility input {
+  @apply w-full rounded-lg border border-line bg-ink-900 px-3 py-2 text-sm text-white placeholder:text-slate-500 focus:border-accent-2 focus:outline-none focus:ring-2 focus:ring-accent/30 disabled:opacity-60;
+}
+@utility btn-primary {
+  @apply inline-flex items-center justify-center gap-2 rounded-lg px-3.5 py-2 text-sm font-medium transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-2/60 disabled:cursor-not-allowed disabled:opacity-50 bg-accent text-white shadow-[0_0_20px_-6px_rgb(14_165_233/0.8)] hover:bg-accent-2 hover:shadow-[0_0_28px_-4px_rgb(56_189_248/0.9)];
+}
+@utility btn-ghost {
+  @apply inline-flex items-center justify-center gap-2 rounded-lg px-3.5 py-2 text-sm font-medium transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-2/60 disabled:cursor-not-allowed disabled:opacity-50 border border-line bg-ink-900/60 text-slate-200 hover:border-line-strong hover:bg-ink-700 hover:text-white;
+}
+@utility label {
+  @apply text-xs font-medium uppercase tracking-wider text-slate-400;
+}
+
+/* animated blue gradient for key headings */
+.glow-text {
+  background-image: linear-gradient(90deg, #38bdf8, #0ea5e9, #60a5fa, #22d3ee, #38bdf8);
+  background-size: 300% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: eden-shift 8s linear infinite;
+}
+
+/* active / highlighted cards */
+.glow-card {
+  box-shadow:
+    0 0 0 1px rgb(56 189 248 / 0.35),
+    0 0 32px -8px rgb(14 165 233 / 0.55);
+}
+
+.glow-bar {
+  background-image: linear-gradient(90deg, transparent, #0ea5e9, #38bdf8, #0ea5e9, transparent);
+  background-size: 200% 100%;
+  animation: eden-shift 4s linear infinite;
+}
+
+@keyframes eden-shift {
+  to {
+    background-position: -300% 0;
+  }
+}
+
+@keyframes eden-slide-in {
+  from {
+    transform: translateX(100%);
+  }
+}
+@keyframes eden-slide-in-left {
+  from {
+    transform: translateX(-100%);
+  }
+}
+@keyframes eden-fade-in {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes eden-toast-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.98);
+  }
+}
+.animate-slide-in {
+  animation: eden-slide-in 0.22s ease-out;
+}
+.animate-slide-in-left {
+  animation: eden-slide-in-left 0.22s ease-out;
+}
+.animate-fade-in {
+  animation: eden-fade-in 0.2s ease-out;
+}
+.animate-toast-in {
+  animation: eden-toast-in 0.2s ease-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .glow-text,
+  .glow-bar,
+  .animate-slide-in,
+  .animate-slide-in-left,
+  .animate-fade-in,
+  .animate-toast-in {
+    animation: none;
+  }
+}

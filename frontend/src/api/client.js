@@ -1,23 +1,34 @@
 const BASE_URL = (import.meta.env.VITE_API_BASE_URL || "http://localhost:8000").replace(/\/$/, "");
-const KEY_STORAGE = "eden.accessKey";
+const TOKEN_STORAGE = "eden.token";
+const LEGACY_KEY_STORAGE = "eden.accessKey"; // older builds stored the shared access key here
 
 export const UNAUTHORIZED_EVENT = "eden:unauthorized";
 
-export function getAccessKey() {
+function storageGet(key) {
   try {
-    return localStorage.getItem(KEY_STORAGE) || "";
+    return localStorage.getItem(key) || "";
   } catch {
     return "";
   }
 }
 
-export function setAccessKey(key) {
+function storageSet(key, value) {
   try {
-    if (key) localStorage.setItem(KEY_STORAGE, key);
-    else localStorage.removeItem(KEY_STORAGE);
+    if (value) localStorage.setItem(key, value);
+    else localStorage.removeItem(key);
   } catch {
-    /* storage unavailable: key lives only for this session */
+    /* storage unavailable: lives only for this session */
   }
+}
+
+export const getToken = () => storageGet(TOKEN_STORAGE);
+export const setToken = (t) => storageSet(TOKEN_STORAGE, t);
+
+/** Returns (and forgets) an access key saved by an older dashboard build, for a one-time silent sign-in. */
+export function takeLegacyAccessKey() {
+  const key = storageGet(LEGACY_KEY_STORAGE);
+  if (key) storageSet(LEGACY_KEY_STORAGE, "");
+  return key;
 }
 
 export class ApiError extends Error {
@@ -27,8 +38,9 @@ export class ApiError extends Error {
   }
 }
 
-async function request(path, { method = "GET", body, key } = {}) {
-  const headers = { "X-API-Key": key ?? getAccessKey() };
+async function request(path, { method = "GET", body, auth = true } = {}) {
+  const headers = {};
+  if (auth && getToken()) headers.Authorization = `Bearer ${getToken()}`;
   if (body !== undefined) headers["Content-Type"] = "application/json";
 
   let res;
@@ -42,8 +54,8 @@ async function request(path, { method = "GET", body, key } = {}) {
     throw new ApiError(0, "Cannot reach the server. It may be waking up — try again in a moment.");
   }
 
-  if (res.status === 401 && key === undefined) {
-    setAccessKey("");
+  if (res.status === 401 && auth) {
+    setToken("");
     window.dispatchEvent(new Event(UNAUTHORIZED_EVENT));
   }
   if (!res.ok) {
@@ -60,7 +72,7 @@ async function request(path, { method = "GET", body, key } = {}) {
   return res.json();
 }
 
-function toQuery(params) {
+function toQuery(params = {}) {
   const q = new URLSearchParams();
   for (const [k, v] of Object.entries(params)) {
     if (v !== undefined && v !== null && v !== "") q.set(k, String(v));
@@ -70,7 +82,14 @@ function toQuery(params) {
 }
 
 export const api = {
-  checkKey: (key) => request("/api/auth/check", { key }),
+  // auth & team
+  login: (payload) => request("/api/auth/login", { method: "POST", body: payload, auth: false }),
+  me: () => request("/api/auth/me"),
+  listUsers: () => request("/api/users"),
+  createUser: (payload) => request("/api/users", { method: "POST", body: payload }),
+  updateUser: (id, patch) => request(`/api/users/${id}`, { method: "PATCH", body: patch }),
+
+  // lead finder (existing)
   listBatches: () => request("/api/batches"),
   pull: (payload) => request("/api/batches/pull", { method: "POST", body: payload }),
   progress: (batchId) => request(`/api/batches/${batchId}/progress`),
@@ -78,4 +97,17 @@ export const api = {
   facets: () => request("/api/businesses/facets"),
   updateBusiness: (placeId, patch) =>
     request(`/api/businesses/${encodeURIComponent(placeId)}`, { method: "PATCH", body: patch }),
+
+  // pipeline
+  listDeals: (params) => request(`/api/deals${toQuery(params)}`),
+  createDeal: (payload) => request("/api/deals", { method: "POST", body: payload }),
+  updateDeal: (id, patch) => request(`/api/deals/${id}`, { method: "PATCH", body: patch }),
+  listCallLogs: (businessId) => request(`/api/call-logs/${encodeURIComponent(businessId)}`),
+  createCallLog: (payload) => request("/api/call-logs", { method: "POST", body: payload }),
+  commissions: () => request("/api/commissions/summary"),
+
+  // booking
+  calendarStatus: () => request("/api/calendar/status"),
+  availability: (date) => request(`/api/calendar/availability${toQuery({ date })}`, { auth: false }),
+  book: (payload) => request("/api/calendar/book", { method: "POST", body: payload, auth: false }),
 };

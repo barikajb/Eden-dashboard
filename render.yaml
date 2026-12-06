@@ -16,6 +16,18 @@ services:
         sync: false
       - key: CORS_ORIGINS
         sync: false
+      - key: JWT_SECRET
+        generateValue: true
+      - key: GOOGLE_OAUTH_CLIENT_ID
+        sync: false
+      - key: GOOGLE_OAUTH_CLIENT_SECRET
+        sync: false
+      - key: GOOGLE_OAUTH_REFRESH_TOKEN
+        sync: false
+      - key: GOOGLE_CALENDAR_ID
+        value: primary
+      - key: BOOKING_TIMEZONE
+        value: America/New_York
       - key: DB_STATEMENT_CACHE_SIZE
         value: "0"
       - key: AUDIT_CONCURRENCY

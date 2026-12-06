@@ -1,6 +1,7 @@
-import { useDeferredValue, useMemo } from "react";
+import { useDeferredValue, useMemo, useState } from "react";
 import { useBatches, useBusinesses } from "../hooks/queries.js";
 import { downloadCsv } from "../lib/csv.js";
+import BusinessDrawer from "./BusinessDrawer.jsx";
 import FilterBar from "./FilterBar.jsx";
 import LeadsTable from "./LeadsTable.jsx";
 import SavedSearches from "./SavedSearches.jsx";
@@ -12,6 +13,8 @@ export default function LeadExplorer({ filters, setFilters }) {
   const batches = useBatches();
   const businesses = useBusinesses(params);
   const rows = businesses.data ?? [];
+  const [openId, setOpenId] = useState(null);
+  const openBusiness = rows.find((b) => b.place_id === openId) ?? null;
 
   const activeBatch = batches.data?.find((b) => b.id === filters.batchId);
 
@@ -24,45 +27,43 @@ export default function LeadExplorer({ filters, setFilters }) {
   }
 
   return (
-    <div className="grid gap-4 lg:grid-cols-[260px_minmax(0,1fr)]">
+    <div className="grid gap-5 lg:grid-cols-[260px_minmax(0,1fr)]">
       <SavedSearches
         batches={batches}
         selected={filters.batchId}
         onSelect={(batchId) => setFilters((f) => ({ ...f, batchId }))}
       />
 
-      <section className="space-y-3 min-w-0">
+      <section className="min-w-0 space-y-4">
         <FilterBar filters={filters} setFilters={setFilters} />
 
         <div className="flex flex-wrap items-center gap-3">
-          <p className="text-sm text-slate-600">
+          <p className="text-sm text-slate-300">
             {businesses.isLoading ? "Loading…" : `${rows.length.toLocaleString()} businesses`}
             {activeBatch && (
-              <span className="text-slate-400">
+              <span className="text-slate-500">
                 {" "}· {activeBatch.industry} in {activeBatch.location_query}
               </span>
             )}
           </p>
           {businesses.isFetching && !businesses.isLoading && (
-            <span className="text-xs text-slate-400">Updating…</span>
+            <span className="text-xs text-slate-500">Updating…</span>
           )}
-          <button
-            onClick={exportCsv}
-            disabled={rows.length === 0}
-            className="ml-auto rounded-lg bg-emerald-600 text-white px-3 py-1.5 text-sm font-medium hover:bg-emerald-700 disabled:opacity-50"
-          >
-            Export CSV
+          <button onClick={exportCsv} disabled={rows.length === 0} className="btn-ghost ml-auto">
+            ⤓ Export CSV
           </button>
         </div>
 
         {businesses.error ? (
-          <div className="rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-700">
+          <div className="rounded-xl border border-rose-400/30 bg-rose-500/10 p-4 text-sm text-rose-200">
             {businesses.error.message}
           </div>
         ) : (
-          <LeadsTable rows={rows} loading={businesses.isLoading} />
+          <LeadsTable rows={rows} loading={businesses.isLoading} onOpen={setOpenId} />
         )}
       </section>
+
+      <BusinessDrawer business={openBusiness} onClose={() => setOpenId(null)} />
     </div>
   );
 }
