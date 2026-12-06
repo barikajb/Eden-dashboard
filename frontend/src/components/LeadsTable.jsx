@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { useCreateDeal, useUpdateBusiness } from "../hooks/queries.js";
-import { CALL_STATUSES, pitchHooks, telHref } from "../lib/format.js";
+import { CALL_STATUSES, displayDomain, pitchHooks, telHref } from "../lib/format.js";
 import { Pill, StagePill } from "./ui/Pill.jsx";
 import { useToast } from "./ui/Toast.jsx";
 
@@ -139,11 +139,12 @@ export default function LeadsTable({ rows, loading, onOpen }) {
                 {b.website_url && (
                   <a
                     href={b.website_url}
+                    title={b.website_url}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="block break-all text-xs text-slate-400 hover:text-accent-2 hover:underline"
+                    className="block max-w-[240px] truncate text-xs text-slate-400 hover:text-accent-2 hover:underline"
                   >
-                    {b.website_url.replace(/^https?:\/\/(www\.)?/, "").replace(/\/$/, "")}
+                    {displayDomain(b.website_url)}
                   </a>
                 )}
                 {b.address && <p className="mt-0.5 max-w-[260px] text-xs text-slate-500">{b.address}</p>}

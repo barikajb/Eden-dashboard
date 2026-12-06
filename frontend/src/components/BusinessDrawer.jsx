@@ -8,7 +8,7 @@ import {
   useUpdateDeal,
   useUsers,
 } from "../hooks/queries.js";
-import { money, OUTCOMES, outcomeTone, splitOf, STAGES, STAGE_STYLES, telHref, timeAgo, formatDateTime } from "../lib/format.js";
+import { displayDomain, money, OUTCOMES, outcomeTone, splitOf, STAGES, STAGE_STYLES, telHref, timeAgo, formatDateTime } from "../lib/format.js";
 import Drawer from "./ui/Drawer.jsx";
 import { Pill, StagePill } from "./ui/Pill.jsx";
 import { useToast } from "./ui/Toast.jsx";
@@ -77,11 +77,12 @@ function ContactSection({ b }) {
         {b.website_url && (
           <a
             href={b.website_url}
+            title={b.website_url}
             target="_blank"
             rel="noopener noreferrer"
             className="block truncate text-accent-2 hover:underline"
           >
-            {b.website_url.replace(/^https?:\/\/(www\.)?/, "").replace(/\/$/, "")}
+            {displayDomain(b.website_url)}
           </a>
         )}
         {b.address && <p className="text-slate-400">{b.address}</p>}

@@ -95,3 +95,13 @@ export function timeAgo(iso) {
   if (s < 86400 * 30) return `${Math.floor(s / 86400)}d ago`;
   return formatDate(iso);
 }
+
+/** "https://www.brioitalian.com/locations/x?y=1" -> "brioitalian.com" (for display; link to the full URL). */
+export function displayDomain(url) {
+  if (!url) return "";
+  try {
+    return new URL(url).hostname.replace(/^www\./, "");
+  } catch {
+    return url.replace(/^https?:\/\/(www\.)?/, "").split(/[/?#]/)[0];
+  }
+}
