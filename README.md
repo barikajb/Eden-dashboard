@@ -118,6 +118,12 @@ The lead's open deal moves forward to **Meeting Booked**; if there isn't one, a 
 The meeting time and Meet link appear on the pipeline card and in the lead panel. Reschedules and cancellations
 are tracked, and duplicate deliveries are ignored.
 
+### Keep-alive pinger
+Render's free tier sleeps after 15 idle minutes, and a sleeping API could miss a Cal.com webhook.
+`keepalive/` is a small Cloudflare Worker (`eden-api-keepalive`) that calls `/health` every 10 minutes.
+It has no public URL. Deploy it from that folder with `npx wrangler deploy`. Keeping this one service
+awake uses about 730 of Render's 750 free hours a month.
+
 ### Logo
 `frontend/public/logo.svg` (the sidebar and booking page) and `frontend/public/favicon.svg` hold the Eden.xi Ξ leaf.
 To change the logo, replace those files.

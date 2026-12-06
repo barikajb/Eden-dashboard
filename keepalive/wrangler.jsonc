@@ -1,0 +1,10 @@
+// Keeps the Render free-tier API awake so Cal.com webhooks and first page loads don't hit a cold start.
+// Deploy from this folder with:  npx wrangler deploy
+{
+  "name": "eden-api-keepalive",
+  "main": "src/index.js",
+  "compatibility_date": "2026-06-01",
+  "workers_dev": false,
+  "triggers": { "crons": ["*/10 * * * *"] },
+  "vars": { "TARGET_URL": "https://eden-dashboard-api.onrender.com/health" }
+}
