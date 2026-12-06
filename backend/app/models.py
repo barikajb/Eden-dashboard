@@ -91,17 +91,3 @@ class CallLogCreate(BaseModel):
     notes: str | None = Field(default=None, max_length=5000)
     next_follow_up: datetime | None = None
 
-
-class BookingRequest(BaseModel):
-    business_name: str = Field(min_length=1, max_length=200)
-    contact_name: str = Field(min_length=1, max_length=120)
-    contact_email: str = Field(pattern=_EMAIL_RE, max_length=320)
-    start_time: datetime
-    notes: str | None = Field(default=None, max_length=2000)
-    # honeypot: real visitors never see or fill this field
-    website: str | None = Field(default=None, max_length=500)
-
-    @field_validator("business_name", "contact_name", "contact_email")
-    @classmethod
-    def _clean(cls, v: str) -> str:
-        return " ".join(v.split())

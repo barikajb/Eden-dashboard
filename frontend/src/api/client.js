@@ -105,9 +105,4 @@ export const api = {
   listCallLogs: (businessId) => request(`/api/call-logs/${encodeURIComponent(businessId)}`),
   createCallLog: (payload) => request("/api/call-logs", { method: "POST", body: payload }),
   commissions: () => request("/api/commissions/summary"),
-
-  // booking
-  calendarStatus: () => request("/api/calendar/status"),
-  availability: (date) => request(`/api/calendar/availability${toQuery({ date })}`, { auth: false }),
-  book: (payload) => request("/api/calendar/book", { method: "POST", body: payload, auth: false }),
 };

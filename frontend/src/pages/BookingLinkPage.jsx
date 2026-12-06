@@ -1,16 +1,10 @@
-import { useQuery } from "@tanstack/react-query";
-import { api } from "../api/client.js";
 import PageHeader from "../components/PageHeader.jsx";
 import { useToast } from "../components/ui/Toast.jsx";
-
-const DAY_NAMES = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
-const hour = (h) => `${h % 12 || 12}:00 ${h < 12 ? "AM" : "PM"}`;
+import { CAL_LINK, CAL_URL } from "../lib/booking.js";
 
 export default function BookingLinkPage() {
   const toast = useToast();
-  const status = useQuery({ queryKey: ["calendarStatus"], queryFn: api.calendarStatus });
   const url = `${window.location.origin}/book`;
-  const s = status.data;
 
   async function copy() {
     try {
@@ -39,28 +33,30 @@ export default function BookingLinkPage() {
         </div>
 
         <div className="card space-y-3 p-6 text-sm">
-          <p className="label">Calendar connection</p>
-          {status.isLoading && <p className="text-slate-500">Checking…</p>}
-          {s && s.configured && (
+          <p className="label">Scheduler</p>
+          {CAL_LINK ? (
             <>
               <p className="flex items-center gap-2 font-medium text-emerald-300">
-                <span className="h-2 w-2 rounded-full bg-emerald-400 shadow-[0_0_8px_#34d399]" /> Google Calendar connected
+                <span className="h-2 w-2 rounded-full bg-emerald-400 shadow-[0_0_8px_#34d399]" /> Cal.com connected
               </p>
               <p className="text-slate-400">
-                {s.weekdays.map((d) => DAY_NAMES[d]).join(", ")} · {hour(s.day_start_hour)}–{hour(s.day_end_hour)} ·{" "}
-                {s.slot_minutes}-minute slots · {s.timezone.replace("_", " ")}
+                Bookings, hours and Google Meet links are managed in Cal.com:{" "}
+                <a href={CAL_URL} target="_blank" rel="noopener noreferrer" className="break-all text-accent-2 hover:underline">
+                  {CAL_URL.replace("https://", "")}
+                </a>
               </p>
+              <a href="https://app.cal.com/bookings/upcoming" target="_blank" rel="noopener noreferrer" className="btn-ghost w-full">
+                See upcoming bookings ↗
+              </a>
             </>
-          )}
-          {s && !s.configured && (
+          ) : (
             <>
               <p className="flex items-center gap-2 font-medium text-amber-300">
-                <span className="h-2 w-2 rounded-full bg-amber-400" /> Not connected yet
+                <span className="h-2 w-2 rounded-full bg-amber-400" /> Not configured
               </p>
               <p className="text-slate-400">
-                Add <code className="text-slate-200">GOOGLE_OAUTH_CLIENT_ID</code>, <code className="text-slate-200">_SECRET</code> and{" "}
-                <code className="text-slate-200">_REFRESH_TOKEN</code> to the backend environment (see the README). Until then the booking
-                page shows a “booking isn't set up yet” message.
+                Set <code className="text-slate-200">VITE_CAL_LINK</code> (e.g. <code className="text-slate-200">eden-xi/eden.xi-walkthrough</code>)
+                in <code className="text-slate-200">frontend/.env.production</code> and rebuild.
               </p>
             </>
           )}

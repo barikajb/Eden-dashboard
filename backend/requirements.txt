@@ -6,9 +6,6 @@ playwright>=1.48,<2.0
 pydantic-settings>=2.6,<3.0
 python-dotenv>=1.0,<2.0
 selectolax>=0.3.21,<1.0
-# CRM: logins and Google Calendar booking
+# CRM: logins
 pyjwt>=2.9,<3.0
 bcrypt>=4.2,<6.0
-google-api-python-client>=2.150,<3.0
-google-auth>=2.35,<3.0
-tzdata>=2024.1

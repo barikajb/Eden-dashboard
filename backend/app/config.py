@@ -33,22 +33,6 @@ class Settings(BaseSettings):
     # display name of the built-in admin you become when you sign in with APP_API_KEY
     owner_name: str = "Owner"
 
-    # Google Calendar booking. Use EITHER an OAuth refresh token (personal Gmail)
-    # OR a service account (Google Workspace with domain-wide delegation).
-    google_oauth_client_id: str = ""
-    google_oauth_client_secret: str = ""
-    google_oauth_refresh_token: str = ""
-    google_service_account_json: str = ""  # the JSON itself, or a path to the file
-    google_service_account_subject: str = ""  # Workspace user to impersonate
-    google_calendar_id: str = "primary"
-    booking_timezone: str = "America/New_York"
-    booking_day_start_hour: int = 9
-    booking_day_end_hour: int = 17
-    booking_slot_minutes: int = 15
-    booking_weekdays: str = "0,1,2,3,4"  # Monday=0 ... Sunday=6
-    booking_min_notice_minutes: int = 120
-    booking_max_days_ahead: int = 60
-
     @property
     def jwt_signing_key(self) -> str:
         if self.jwt_secret:
@@ -57,15 +41,6 @@ class Settings(BaseSettings):
         import hmac
 
         return hmac.new(self.app_api_key.encode(), b"eden-dashboard-jwt", hashlib.sha256).hexdigest()
-
-    @property
-    def booking_weekday_set(self) -> set[int]:
-        return {int(d) for d in self.booking_weekdays.split(",") if d.strip().isdigit()}
-
-    @property
-    def calendar_configured(self) -> bool:
-        oauth = all((self.google_oauth_client_id, self.google_oauth_client_secret, self.google_oauth_refresh_token))
-        return oauth or bool(self.google_service_account_json)
 
     @property
     def cors_origin_list(self) -> list[str]:

@@ -179,8 +179,8 @@ async def get_current_user(
     authorization: str | None = Header(default=None),
     x_api_key: str | None = Header(default=None),
 ) -> CurrentUser:
-    check_lockout(request)
-
+    # Valid sessions are never locked out: the lockout only guards guessing (passwords / the access key),
+    # so one person's typos on a shared office IP don't sign everyone else out.
     if authorization and authorization.lower().startswith("bearer "):
         token = authorization[7:].strip()
         try:
@@ -195,6 +195,7 @@ async def get_current_user(
         return _user_from_row(row)
 
     if x_api_key is not None:
+        check_lockout(request)
         if access_key_matches(x_api_key):
             clear_failures(request)
             return await ensure_owner_user()
