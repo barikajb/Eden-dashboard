@@ -9,7 +9,7 @@ export default function SavedSearches({ batches, selected, onSelect }) {
     }`;
 
   return (
-    <aside className="card h-fit p-3 lg:sticky lg:top-6">
+    <aside className="card h-fit p-3 lg:sticky lg:top-20">
       <h2 className="label mb-2 px-1">Saved Searches</h2>
 
       {/* Compact dropdown on small screens */}

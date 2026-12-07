@@ -6,9 +6,21 @@ import { useDeals, useUpdateDeal, useUsers } from "../hooks/queries.js";
 import { formatDateTime, moneyShort, STAGES, STAGE_STYLES, telHref, timeAgo } from "../lib/format.js";
 import { useToast } from "../components/ui/Toast.jsx";
 
-function DealCard({ deal, onOpen, onMove, dragging, setDragging }) {
-  const i = STAGES.indexOf(deal.stage);
-  const overdue = deal.next_follow_up && new Date(deal.next_follow_up) < new Date();
+/** The one thing a rep most needs to know about this deal right now. */
+function nextStep(deal) {
+  const now = new Date();
+  if (deal.next_follow_up && new Date(deal.next_follow_up) < now)
+    return { tone: "bg-amber-500/15 text-amber-300 ring-amber-400/30", text: `Follow-up overdue · ${formatDateTime(deal.next_follow_up)}` };
+  if (deal.next_meeting_at && new Date(deal.next_meeting_at) >= now)
+    return { tone: "bg-violet-500/15 text-violet-300 ring-violet-400/30", text: `Meeting ${formatDateTime(deal.next_meeting_at)}`, url: deal.next_meeting_url };
+  if (deal.next_follow_up)
+    return { tone: "bg-sky-500/15 text-sky-300 ring-sky-400/30", text: `Follow up ${formatDateTime(deal.next_follow_up)}` };
+  if (deal.last_call_at) return { tone: "bg-slate-500/10 text-slate-400 ring-slate-400/20", text: `Called ${timeAgo(deal.last_call_at)}` };
+  return { tone: "bg-slate-500/10 text-slate-400 ring-slate-400/20", text: "Not called yet" };
+}
+
+function DealCard({ deal, showRep, onOpen, onMove, dragging, setDragging }) {
+  const step = nextStep(deal);
   return (
     <article
       draggable
@@ -22,68 +34,58 @@ function DealCard({ deal, onOpen, onMove, dragging, setDragging }) {
         dragging === deal.id ? "opacity-40" : ""
       }`}
     >
-      <button onClick={() => onOpen(deal.id)} className="block w-full text-left">
-        <h3 className="font-medium leading-snug text-white group-hover:text-accent-2">{deal.business_name}</h3>
-        {deal.package_name && <p className="mt-0.5 truncate text-xs text-slate-400">{deal.package_name}</p>}
+      <button onClick={() => onOpen(deal.id)} className="flex w-full items-start gap-2 text-left" title="Open details">
+        <div className="min-w-0 flex-1">
+          <h3 className="font-medium leading-snug text-white group-hover:text-accent-2">{deal.business_name}</h3>
+          {deal.package_name && <p className="mt-0.5 truncate text-xs text-slate-400">{deal.package_name}</p>}
+        </div>
+        <span className="shrink-0 text-sm font-semibold text-white">{moneyShort(deal.deal_value)}</span>
       </button>
 
-      <div className="mt-2.5 flex items-center justify-between gap-2 text-sm">
-        <span className="font-semibold text-white">{moneyShort(deal.deal_value)}</span>
-        {deal.phone_number && (
-          <a href={telHref(deal.phone_number)} className="truncate text-xs font-medium text-accent-2 hover:underline">
-            {deal.phone_number}
+      <div className="mt-2.5 flex items-center gap-2">
+        <span className={`inline-flex min-w-0 items-center rounded-full px-2 py-0.5 text-[11px] font-medium ring-1 ring-inset ${step.tone}`}>
+          <span className="truncate">{step.text}</span>
+        </span>
+        {step.url && (
+          <a href={step.url} target="_blank" rel="noopener noreferrer" className="shrink-0 text-[11px] font-medium text-accent-2 hover:underline">
+            Join
           </a>
+        )}
+        {showRep && (
+          <span
+            className="ml-auto grid h-5 w-5 shrink-0 place-items-center rounded-full bg-ink-600 text-[10px] font-semibold text-slate-200"
+            title={deal.assigned_rep_name ?? "Unassigned"}
+          >
+            {(deal.assigned_rep_name ?? "?").slice(0, 1)}
+          </span>
         )}
       </div>
 
-      <div className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] text-slate-500">
-        <span className="inline-flex items-center gap-1">
-          <span className="grid h-4 w-4 place-items-center rounded-full bg-ink-600 text-[9px] font-semibold text-slate-200">
-            {(deal.assigned_rep_name ?? "?").slice(0, 1)}
-          </span>
-          {deal.assigned_rep_name ?? "Unassigned"}
-        </span>
-        {deal.last_call_at && <span>· called {timeAgo(deal.last_call_at)}</span>}
-      </div>
-      {deal.next_meeting_at && (
-        <p className="mt-1.5 flex items-center gap-2 text-[11px] text-violet-300">
-          <span className="whitespace-nowrap">📅 {formatDateTime(deal.next_meeting_at)}</span>
-          {deal.next_meeting_url && (
-            <a href={deal.next_meeting_url} target="_blank" rel="noopener noreferrer" className="ml-auto font-medium text-accent-2 hover:underline">
-              Join
-            </a>
-          )}
-        </p>
-      )}
-      {deal.next_follow_up && (
-        <p className={`mt-1 text-[11px] ${overdue ? "text-amber-300" : "text-accent-2"}`}>
-          {overdue ? "Follow-up overdue · " : "Follow up "}
-          {formatDateTime(deal.next_follow_up)}
-        </p>
-      )}
-
-      <div className="mt-3 flex items-center gap-1.5 border-t border-line pt-2.5">
-        <button
-          className="btn-ghost px-2 py-1 text-xs"
-          disabled={i === 0}
-          onClick={() => onMove(deal, STAGES[i - 1])}
-          aria-label={`Move ${deal.business_name} back to ${STAGES[i - 1] ?? ""}`}
-          title={i > 0 ? `Back to ${STAGES[i - 1]}` : undefined}
+      <div className="mt-3 flex items-center gap-2">
+        {deal.phone_number ? (
+          <a
+            href={telHref(deal.phone_number)}
+            onClick={() => onOpen(deal.id)}
+            className="btn-primary flex-1 py-1.5 text-xs"
+            title={`Call ${deal.phone_number}, then log how it went`}
+          >
+            📞 Call
+          </a>
+        ) : (
+          <button className="btn-primary flex-1 py-1.5 text-xs" onClick={() => onOpen(deal.id)}>
+            Open
+          </button>
+        )}
+        <select
+          className="input w-auto py-1.5 pl-2 pr-7 text-xs"
+          value={deal.stage}
+          onChange={(e) => onMove(deal, e.target.value)}
+          aria-label={`Stage for ${deal.business_name}`}
         >
-          ←
-        </button>
-        <button
-          className="btn-ghost px-2 py-1 text-xs"
-          disabled={i === STAGES.length - 1}
-          onClick={() => onMove(deal, STAGES[i + 1])}
-          aria-label={`Move ${deal.business_name} to ${STAGES[i + 1] ?? ""}`}
-          title={i < STAGES.length - 1 ? `Move to ${STAGES[i + 1]}` : undefined}
-        >
-          →
-        </button>
-        <button className="btn-primary ml-auto px-2.5 py-1 text-xs" onClick={() => onOpen(deal.id)}>
-          Log call
-        </button>
+          {STAGES.map((s) => (
+            <option key={s} value={s}>{s}</option>
+          ))}
+        </select>
       </div>
     </article>
   );
@@ -131,7 +133,7 @@ export default function PipelinePage() {
     <>
       <PageHeader
         title="Pipeline"
-        description="Drag cards between stages, or use the arrows. Open a card to log a call."
+        description="Tap Call to dial, then log how it went. Drag a card or use its menu to change the stage."
         actions={
           <>
             <input
@@ -190,7 +192,7 @@ export default function PipelinePage() {
               <div className="flex min-h-[120px] flex-1 flex-col gap-2.5">
                 {deals.isLoading && <div className="h-24 animate-pulse rounded-xl bg-ink-900/60" />}
                 {list.map((d) => (
-                  <DealCard key={d.id} deal={d} onOpen={setOpenId} onMove={move} dragging={dragging} setDragging={setDragging} />
+                  <DealCard key={d.id} deal={d} showRep={isAdmin} onOpen={setOpenId} onMove={move} dragging={dragging} setDragging={setDragging} />
                 ))}
                 {!deals.isLoading && list.length === 0 && (
                   <p className="rounded-xl border border-dashed border-line px-3 py-6 text-center text-xs text-slate-600">
