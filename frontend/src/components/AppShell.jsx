@@ -115,7 +115,10 @@ export default function AppShell() {
   // Lead Finder filters live here so they survive moving between pages
   const [filters, setFilters] = useState(EMPTY_FILTERS);
 
-  useEffect(() => window.scrollTo(0, 0), [location.pathname]);
+  // braces matter: newer browsers make scrollTo return a Promise, and React would call it as a cleanup
+  useEffect(() => {
+    window.scrollTo(0, 0);
+  }, [location.pathname]);
 
   return (
     <div className="min-h-screen">
