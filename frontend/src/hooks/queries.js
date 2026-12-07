@@ -209,3 +209,43 @@ export function useSyncReplies() {
     onError: (err) => err.status === 409 && qc.invalidateQueries({ queryKey: ["gmailStatus"] }),
   });
 }
+
+// ---------------------------------------------------------------------------
+// Google lookup + AI audit
+// ---------------------------------------------------------------------------
+/** Put a freshly saved business row into every cache that shows it. */
+function useBusinessCacheSync() {
+  const qc = useQueryClient();
+  return (row) => {
+    qc.setQueryData(["business", row.place_id], row);
+    qc.setQueriesData({ queryKey: ["businesses"] }, (old) =>
+      Array.isArray(old) ? old.map((b) => (b.place_id === row.place_id ? { ...b, ...row } : b)) : old,
+    );
+  };
+}
+
+export function useBusiness(placeId) {
+  return useQuery({ queryKey: ["business", placeId], queryFn: () => api.getBusiness(placeId), enabled: Boolean(placeId) });
+}
+
+export function useQuickSearch() {
+  return useMutation({ mutationFn: api.quickSearch });
+}
+
+export function useImportPlace() {
+  const qc = useQueryClient();
+  const sync = useBusinessCacheSync();
+  return useMutation({
+    mutationFn: api.importPlace,
+    onSuccess: (row) => {
+      sync(row);
+      qc.invalidateQueries({ queryKey: ["businesses"] });
+      qc.invalidateQueries({ queryKey: ["facets"] });
+    },
+  });
+}
+
+export function useAnalyzeBusiness() {
+  const sync = useBusinessCacheSync();
+  return useMutation({ mutationFn: api.analyzeBusiness, onSuccess: sync });
+}

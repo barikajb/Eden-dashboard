@@ -9,7 +9,7 @@ SEARCH_URL = "https://places.googleapis.com/v1/places:searchText"
 FIELD_MASK = (
     "places.id,places.displayName,places.formattedAddress,places.businessStatus,"
     "places.nationalPhoneNumber,places.websiteUri,places.rating,places.userRatingCount,"
-    "nextPageToken"
+    "places.primaryTypeDisplayName,nextPageToken"
 )
 
 _ZIP_AFTER_STATE = re.compile(r"\b[A-Z]{2}\s+(\d{5})(?:-\d{4})?\b")
@@ -30,6 +30,7 @@ class Place:
     website_url: str | None
     rating: float | None
     review_count: int
+    google_type: str | None = None  # primaryTypeDisplayName, e.g. "Dentist"
 
 
 def extract_zip(text: str | None) -> str | None:
@@ -50,7 +51,7 @@ def _clean(value: str | None) -> str | None:
 
 
 async def search_operational_places(
-    client: httpx.AsyncClient, api_key: str, text_query: str, max_pages: int
+    client: httpx.AsyncClient, api_key: str, text_query: str, max_pages: int, page_size: int = 20
 ) -> tuple[list[Place], int]:
     """Return (operational places, number of API pages fetched)."""
     if not api_key:
@@ -66,7 +67,7 @@ async def search_operational_places(
     pages = 0
 
     while pages < max_pages:
-        body: dict = {"textQuery": text_query, "pageSize": 20}
+        body: dict = {"textQuery": text_query, "pageSize": page_size}
         if page_token:
             body["pageToken"] = page_token
         resp = await client.post(SEARCH_URL, json=body, headers=headers, timeout=20)
@@ -96,6 +97,7 @@ async def search_operational_places(
                 website_url=_clean(raw.get("websiteUri")),
                 rating=raw.get("rating"),
                 review_count=int(raw.get("userRatingCount") or 0),
+                google_type=_clean((raw.get("primaryTypeDisplayName") or {}).get("text")),
             )
 
         page_token = data.get("nextPageToken")

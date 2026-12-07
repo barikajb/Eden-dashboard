@@ -50,6 +50,12 @@ class Settings(BaseSettings):
     # demo page linked from templates as {{demo_link}}
     demo_base_url: str = "https://eden-xi.com/demo"
 
+    # AI website analyzer: Groq first, Gemini as fallback (either one is enough)
+    groq_api_key: str = ""
+    groq_model: str = "openai/gpt-oss-120b"
+    gemini_api_key: str = ""
+    gemini_model: str = "gemini-2.5-flash"
+
     @property
     def jwt_signing_key(self) -> str:
         if self.jwt_secret:

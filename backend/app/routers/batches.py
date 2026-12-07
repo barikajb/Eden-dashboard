@@ -16,7 +16,7 @@ UPSERT_BUSINESS_SQL = """
 INSERT INTO businesses (
     place_id, name, business_status, address, zip_code, industry,
     phone_number, website_url, rating, review_count,
-    audit_status, has_ai_chatbot, has_online_ordering, has_ssl, is_mobile_friendly
+    audit_status, has_ai_chatbot, has_online_ordering, has_ssl, is_mobile_friendly, google_type
 )
 VALUES (
     $1, $2, 'OPERATIONAL', $3, $4, $5, $6, $7::text, $8::float8, $9::int,
@@ -24,9 +24,11 @@ VALUES (
     CASE WHEN $7::text IS NULL THEN false END,
     CASE WHEN $7::text IS NULL THEN false END,
     CASE WHEN $7::text IS NULL THEN false END,
-    CASE WHEN $7::text IS NULL THEN false END
+    CASE WHEN $7::text IS NULL THEN false END,
+    $11::text
 )
 ON CONFLICT (place_id) DO UPDATE SET
+    google_type  = COALESCE(EXCLUDED.google_type, businesses.google_type),
     name         = EXCLUDED.name,
     address      = EXCLUDED.address,
     zip_code     = COALESCE(EXCLUDED.zip_code, businesses.zip_code),
@@ -111,7 +113,7 @@ async def pull_businesses(body: PullRequest, request: Request):
                     UPSERT_BUSINESS_SQL,
                     [
                         (p.place_id, p.name, p.address, p.zip_code, body.industry, p.phone_number,
-                         p.website_url, p.rating, p.review_count, settings.cache_ttl_days)
+                         p.website_url, p.rating, p.review_count, settings.cache_ttl_days, p.google_type)
                         for p in places
                     ],
                 )

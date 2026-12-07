@@ -1,8 +1,16 @@
+import json
+
 import asyncpg
 
 from .config import Settings
 
 _pool: asyncpg.Pool | None = None
+
+
+async def _init_connection(conn: asyncpg.Connection) -> None:
+    # read/write JSON and JSONB columns as Python lists/dicts
+    for typename in ("json", "jsonb"):
+        await conn.set_type_codec(typename, encoder=json.dumps, decoder=json.loads, schema="pg_catalog")
 
 
 async def init_pool(settings: Settings) -> asyncpg.Pool:
@@ -15,6 +23,7 @@ async def init_pool(settings: Settings) -> asyncpg.Pool:
         statement_cache_size=settings.db_statement_cache_size,
         # drop idle connections before Neon suspends the compute
         max_inactive_connection_lifetime=60,
+        init=_init_connection,
     )
     return _pool
 

@@ -127,3 +127,36 @@ class EmailSend(BaseModel):
         if not v:
             raise ValueError("subject cannot be empty")
         return v
+
+
+class QuickSearch(BaseModel):
+    query: str = Field(min_length=2, max_length=200)
+
+    @field_validator("query")
+    @classmethod
+    def _strip(cls, v: str) -> str:
+        v = " ".join(v.split())
+        if len(v) < 2:
+            raise ValueError("type at least 2 characters")
+        return v
+
+
+class PlaceImport(BaseModel):
+    """A result from /api/places/quick-search, as the dashboard got it."""
+
+    place_id: str = Field(min_length=1, max_length=300)
+    name: str = Field(min_length=1, max_length=300)
+    address: str | None = Field(default=None, max_length=500)
+    website_url: str | None = Field(default=None, max_length=2000)
+    phone_number: str | None = Field(default=None, max_length=50)
+    google_type: str | None = Field(default=None, max_length=120)
+    rating: float | None = Field(default=None, ge=0, le=5)
+    review_count: int = Field(default=0, ge=0)
+
+    @field_validator("website_url")
+    @classmethod
+    def _http_only(cls, v: str | None) -> str | None:
+        v = (v or "").strip() or None
+        if v and not v.lower().startswith(("http://", "https://")):
+            raise ValueError("website must be an http(s) URL")
+        return v

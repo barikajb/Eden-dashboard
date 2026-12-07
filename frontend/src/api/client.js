@@ -114,4 +114,10 @@ export const api = {
   listEmailTemplates: () => request("/api/email-templates"),
   sendEmail: (payload) => request("/api/emails/send", { method: "POST", body: payload }),
   businessEmails: (businessId) => request(`/api/businesses/${encodeURIComponent(businessId)}/emails`),
+
+  // Google lookup + AI audit
+  quickSearch: (query) => request("/api/places/quick-search", { method: "POST", body: { query } }),
+  importPlace: (place) => request("/api/places/import", { method: "POST", body: place }),
+  getBusiness: (placeId) => request(`/api/businesses/${encodeURIComponent(placeId)}`),
+  analyzeBusiness: (placeId) => request(`/api/businesses/${encodeURIComponent(placeId)}/analyze`, { method: "POST" }),
 };

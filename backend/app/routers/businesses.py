@@ -12,7 +12,8 @@ COLUMNS = """
     b.rating::float8 AS rating, b.review_count, b.has_phone, b.has_website,
     b.has_ai_chatbot, b.has_online_ordering, b.has_ssl, b.is_mobile_friendly,
     b.chatbot_vendor, b.ordering_provider, b.audit_status, b.audit_error, b.last_audited_at,
-    b.call_status, b.caller_notes, b.contact_email, b.unsubscribed_at, b.created_at, b.updated_at
+    b.call_status, b.caller_notes, b.contact_email, b.unsubscribed_at, b.created_at, b.updated_at,
+    b.google_type, b.industry_category, b.ai_audit_summary, b.recommended_solutions, b.audit_updated_at
 """
 
 # 'replied' if any outreach email got a reply, 'emailed' if any was sent, else 'not_emailed'
@@ -107,6 +108,14 @@ async def facets():
     zips = await pool.fetch("SELECT DISTINCT zip_code FROM businesses WHERE zip_code IS NOT NULL ORDER BY 1")
     industries = await pool.fetch("SELECT DISTINCT industry FROM businesses WHERE industry IS NOT NULL ORDER BY 1")
     return {"zip_codes": [r[0] for r in zips], "industries": [r[0] for r in industries]}
+
+
+@router.get("/{place_id}")
+async def get_business(place_id: str):
+    row = await get_pool().fetchrow(f"SELECT {COLUMNS} FROM businesses b WHERE b.place_id = $1", place_id)
+    if row is None:
+        raise HTTPException(status_code=404, detail="Business not found")
+    return dict(row)
 
 
 @router.patch("/{place_id}")

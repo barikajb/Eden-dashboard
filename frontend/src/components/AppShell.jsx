@@ -4,6 +4,7 @@ import { NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { api } from "../api/client.js";
 import { useAuth } from "../auth/AuthContext.jsx";
 import { useGmailStatus, useSyncReplies } from "../hooks/queries.js";
+import BusinessLookup from "./BusinessLookup.jsx";
 import { useToast } from "./ui/Toast.jsx";
 import { EMPTY_FILTERS } from "../lib/filters.js";
 import Logo from "./ui/Logo.jsx";
@@ -268,6 +269,7 @@ export default function AppShell() {
           <Logo size={28} sub="Sales CRM" />
           <Tabs className="hidden flex-1 items-center gap-1 lg:flex" />
           <div className="ml-auto flex items-center gap-2 lg:ml-0">
+            <BusinessLookup />
             <EmailControls />
             <UserMenu />
           </div>
