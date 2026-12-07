@@ -66,18 +66,18 @@ function DealCard({ deal, showRep, onOpen, onMove, dragging, setDragging }) {
           <a
             href={telHref(deal.phone_number)}
             onClick={() => onOpen(deal.id)}
-            className="btn-primary flex-1 py-1.5 text-xs"
+            className="btn-primary flex-1 py-2.5 text-sm lg:py-1.5 lg:text-xs"
             title={`Call ${deal.phone_number}, then log how it went`}
           >
             📞 Call
           </a>
         ) : (
-          <button className="btn-primary flex-1 py-1.5 text-xs" onClick={() => onOpen(deal.id)}>
+          <button className="btn-primary flex-1 py-2.5 text-sm lg:py-1.5 lg:text-xs" onClick={() => onOpen(deal.id)}>
             Open
           </button>
         )}
         <select
-          className="input w-auto py-1.5 pl-2 pr-7 text-xs"
+          className="input w-auto py-2.5 pl-2 pr-7 text-sm lg:py-1.5 lg:text-xs"
           value={deal.stage}
           onChange={(e) => onMove(deal, e.target.value)}
           aria-label={`Stage for ${deal.business_name}`}
@@ -102,6 +102,7 @@ export default function PipelinePage() {
   const [openId, setOpenId] = useState(null);
   const [dragging, setDragging] = useState(null);
   const [overStage, setOverStage] = useState(null);
+  const [phoneStage, setPhoneStage] = useState("Cold"); // phones show one stage at a time
 
   const visible = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -133,18 +134,19 @@ export default function PipelinePage() {
     <>
       <PageHeader
         title="Pipeline"
-        description="Tap Call to dial, then log how it went. Drag a card or use its menu to change the stage."
+        description="Tap Call to dial, then log how it went. Change a card's stage with its menu (or drag on desktop)."
         actions={
           <>
             <input
-              className="input w-48"
+              type="search"
+              className="input sm:w-48"
               placeholder="Search deals…"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               aria-label="Search deals"
             />
             {isAdmin && (
-              <select className="input w-44" value={repFilter} onChange={(e) => setRepFilter(e.target.value)} aria-label="Filter by rep">
+              <select className="input sm:w-44" value={repFilter} onChange={(e) => setRepFilter(e.target.value)} aria-label="Filter by rep">
                 <option value="">All reps</option>
                 {(users.data ?? []).map((u) => (
                   <option key={u.id} value={u.id}>{u.name}</option>
@@ -159,7 +161,26 @@ export default function PipelinePage() {
         <div className="mb-4 rounded-xl border border-rose-400/30 bg-rose-500/10 p-4 text-sm text-rose-200">{deals.error.message}</div>
       )}
 
-      <div className="-mx-4 flex snap-x snap-mandatory gap-4 overflow-x-auto px-4 pb-4 sm:-mx-6 sm:px-6 lg:mx-0 lg:grid lg:grid-cols-5 lg:overflow-visible lg:px-0">
+      {/* phones: stage tabs (sticky under the header) instead of five side-by-side columns */}
+      <div className="sticky top-14 z-20 -mx-4 mb-3 flex gap-2 overflow-x-auto border-b border-line bg-ink-950/90 px-4 py-2.5 backdrop-blur sm:-mx-6 sm:px-6 lg:hidden" role="tablist" aria-label="Stage">
+        {STAGES.map((stage) => (
+          <button
+            key={stage}
+            role="tab"
+            aria-selected={phoneStage === stage}
+            onClick={() => setPhoneStage(stage)}
+            className={`inline-flex shrink-0 items-center gap-2 rounded-full px-3.5 py-2 text-sm font-medium ring-1 ring-inset transition ${
+              phoneStage === stage ? "bg-accent/15 text-white ring-accent/50" : "text-slate-400 ring-line"
+            }`}
+          >
+            <span className={`h-2 w-2 rounded-full ${STAGE_STYLES[stage].dot}`} />
+            {stage}
+            <span className="rounded-full bg-ink-800 px-1.5 text-xs text-slate-400">{byStage[stage].length}</span>
+          </button>
+        ))}
+      </div>
+
+      <div className="grid gap-4 pb-4 lg:grid-cols-5">
         {STAGES.map((stage) => {
           const list = byStage[stage];
           const total = list.reduce((sum, d) => sum + (Number(d.deal_value) || 0), 0);
@@ -179,7 +200,7 @@ export default function PipelinePage() {
                 const deal = (deals.data ?? []).find((d) => d.id === e.dataTransfer.getData("text/plain"));
                 if (deal) move(deal, stage);
               }}
-              className={`flex w-[82vw] max-w-[320px] shrink-0 snap-start flex-col rounded-2xl border bg-ink-800/60 p-3 transition sm:w-72 lg:w-auto lg:max-w-none ${
+              className={`${stage === phoneStage ? "flex" : "hidden"} min-w-0 flex-col rounded-2xl border bg-ink-800/60 p-3 transition lg:flex ${
                 isOver ? "glow-card border-accent/50" : "border-line"
               }`}
             >

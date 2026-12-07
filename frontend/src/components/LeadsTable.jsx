@@ -37,13 +37,13 @@ function Badges({ b }) {
   );
 }
 
-function CallStatusSelect({ b }) {
+function CallStatusSelect({ b, className = "w-auto py-1" }) {
   const update = useUpdateBusiness();
   return (
     <select
       value={b.call_status}
       onChange={(e) => update.mutate({ placeId: b.place_id, patch: { call_status: e.target.value } })}
-      className={`input w-auto py-1 ${STATUS_TONES[b.call_status] ?? ""}`}
+      className={`input ${className} ${STATUS_TONES[b.call_status] ?? ""}`}
       aria-label={`Call status for ${b.name}`}
     >
       {CALL_STATUSES.map((s) => (
@@ -78,7 +78,7 @@ function NotesEditor({ b }) {
         onFocus={() => setFocused(true)}
         onChange={(e) => setValue(e.target.value)}
         onBlur={save}
-        className="input min-w-[180px] resize-y py-1"
+        className="input min-w-0 resize-y py-1 md:min-w-[180px]"
         aria-label={`Notes for ${b.name}`}
       />
       {update.isPending && <span className="text-xs text-slate-500">Saving…</span>}
@@ -87,13 +87,13 @@ function NotesEditor({ b }) {
   );
 }
 
-function PipelineButton({ b }) {
+function PipelineButton({ b, className = "btn-primary whitespace-nowrap px-2.5 py-1 text-xs" }) {
   const create = useCreateDeal();
   const toast = useToast();
   if (b.open_deal_stage) return <StagePill stage={b.open_deal_stage} />;
   return (
     <button
-      className="btn-primary whitespace-nowrap px-2.5 py-1 text-xs"
+      className={className}
       disabled={create.isPending}
       onClick={() =>
         create.mutate(
@@ -110,13 +110,72 @@ function PipelineButton({ b }) {
   );
 }
 
+/** Phone layout: one card per lead, with a thumb-sized Call button. */
+function LeadCard({ b, onOpen }) {
+  return (
+    <li className="card p-4">
+      <div className="flex items-start gap-3">
+        <button onClick={() => onOpen(b.place_id)} className="min-w-0 flex-1 text-left">
+          <h3 className="font-semibold leading-snug text-white">{b.name}</h3>
+          {b.address && <p className="mt-0.5 text-xs text-slate-500">{b.address}</p>}
+        </button>
+        {b.rating != null && (
+          <span className="shrink-0 text-xs text-slate-400">
+            <span className="font-medium text-amber-300">★ {b.rating.toFixed(1)}</span> ({b.review_count.toLocaleString()})
+          </span>
+        )}
+      </div>
+      {b.website_url && (
+        <a href={b.website_url} target="_blank" rel="noopener noreferrer" className="mt-1 block truncate text-xs text-slate-400 underline-offset-2 hover:underline">
+          {displayDomain(b.website_url)}
+        </a>
+      )}
+      <div className="mt-2.5">
+        <Badges b={b} />
+      </div>
+
+      <div className="mt-3 flex gap-2">
+        {b.phone_number ? (
+          // dial, and open the lead so the call can be logged straight after
+          <a href={telHref(b.phone_number)} onClick={() => onOpen(b.place_id)} className="btn-primary flex-1 py-3 text-base">
+            📞 Call {b.phone_number}
+          </a>
+        ) : (
+          <span className="flex flex-1 items-center justify-center rounded-lg border border-dashed border-line py-3 text-sm text-slate-500">No phone</span>
+        )}
+        <button onClick={() => onOpen(b.place_id)} className="btn-ghost px-4">
+          Details
+        </button>
+      </div>
+      <div className="mt-2 grid grid-cols-2 items-center gap-2">
+        <CallStatusSelect b={b} className="w-full py-2" />
+        <div className="flex justify-center">
+          <PipelineButton b={b} className="btn-ghost w-full py-2 text-sm" />
+        </div>
+      </div>
+      <details className="mt-2 text-sm">
+        <summary className="cursor-pointer py-1 text-xs text-slate-400">{b.caller_notes ? "Notes ✎" : "Add notes"}</summary>
+        <div className="mt-1.5">
+          <NotesEditor b={b} />
+        </div>
+      </details>
+    </li>
+  );
+}
+
 export default function LeadsTable({ rows, loading, onOpen }) {
   if (!loading && rows.length === 0) {
     return <div className="card p-10 text-center text-sm text-slate-400">No businesses match these filters.</div>;
   }
 
   return (
-    <div className="card overflow-x-auto">
+    <>
+    <ul className="space-y-3 md:hidden">
+      {rows.map((b) => (
+        <LeadCard key={b.place_id} b={b} onOpen={onOpen} />
+      ))}
+    </ul>
+    <div className="card hidden overflow-x-auto md:block">
       <table className="min-w-full text-sm">
         <thead className="border-b border-line text-left text-[11px] uppercase tracking-wider text-slate-500">
           <tr>
@@ -188,5 +247,6 @@ export default function LeadsTable({ rows, loading, onOpen }) {
         </tbody>
       </table>
     </div>
+    </>
   );
 }

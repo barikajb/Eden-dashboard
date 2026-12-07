@@ -42,10 +42,11 @@ export default function BusinessDrawer({ business, deal: dealProp, onClose }) {
     >
       {open && (
         <>
+          {/* call -> log it: the call log sits right under the Call button, deal details below */}
           <ContactSection b={business} />
-          <DealSection placeId={placeId} deal={deal} loading={!dealProp && lookup.isLoading} />
-          <Meetings placeId={placeId} />
           <OutreachTabs key={placeId} business={business} />
+          <Meetings placeId={placeId} />
+          <DealSection placeId={placeId} deal={deal} loading={!dealProp && lookup.isLoading} />
         </>
       )}
     </Drawer>
@@ -363,11 +364,11 @@ function CallLogForm({ placeId }) {
           maxLength={5000}
         />
         <div className="flex flex-wrap items-end gap-3">
-          <label className="flex-1 space-y-1">
+          <label className="w-full flex-1 space-y-1 sm:w-auto">
             <span className="label">Next follow-up (optional)</span>
             <input className="input" type="datetime-local" value={followUp} onChange={(e) => setFollowUp(e.target.value)} />
           </label>
-          <button type="submit" className="btn-primary" disabled={create.isPending}>
+          <button type="submit" className="btn-primary w-full py-2.5 sm:w-auto sm:py-2" disabled={create.isPending}>
             {create.isPending ? "Saving…" : "Log call"}
           </button>
         </div>

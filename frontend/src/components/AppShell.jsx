@@ -15,10 +15,10 @@ const Icon = ({ d, className = "h-4 w-4" }) => (
 );
 
 const NAV = [
-  { to: "/", label: "Lead Finder", end: true, icon: "M21 21l-4.3-4.3M10.5 18a7.5 7.5 0 1 1 0-15 7.5 7.5 0 0 1 0 15z" },
+  { to: "/", label: "Lead Finder", short: "Leads", end: true, icon: "M21 21l-4.3-4.3M10.5 18a7.5 7.5 0 1 1 0-15 7.5 7.5 0 0 1 0 15z" },
   { to: "/pipeline", label: "Pipeline", icon: "M4 4h4v16H4zM10 4h4v10h-4zM16 4h4v6h-4z" },
   { to: "/commissions", label: "Commissions", icon: "M12 2v20M17 6.5c0-1.9-2.2-3-5-3s-5 1.1-5 3 2.2 2.7 5 3.5 5 1.6 5 3.5-2.2 3-5 3-5-1.1-5-3" },
-  { to: "/booking-link", label: "Booking Link", icon: "M8 2v4M16 2v4M3 9h18M5 5h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2z" },
+  { to: "/booking-link", label: "Booking Link", short: "Booking", icon: "M8 2v4M16 2v4M3 9h18M5 5h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2z" },
   { to: "/team", label: "Team", admin: true, icon: "M17 20v-1a4 4 0 0 0-4-4H7a4 4 0 0 0-4 4v1M10 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM21 20v-1a4 4 0 0 0-3-3.9M15 3.1a4 4 0 0 1 0 7.8" },
 ];
 
@@ -47,6 +47,41 @@ function Tabs({ className = "" }) {
           )}
         </NavLink>
       ))}
+    </nav>
+  );
+}
+
+/** Phones/tablets: app-style tab bar pinned to the bottom, within thumb reach. */
+function BottomTabs() {
+  const { isAdmin } = useAuth();
+  return (
+    <nav
+      className="fixed inset-x-0 bottom-0 z-40 border-t border-line bg-ink-900/95 pb-[env(safe-area-inset-bottom)] backdrop-blur lg:hidden"
+      aria-label="Main"
+    >
+      <div className="mx-auto flex max-w-xl">
+        {NAV.filter((n) => !n.admin || isAdmin).map((n) => (
+          <NavLink
+            key={n.to}
+            to={n.to}
+            end={n.end}
+            className={({ isActive }) =>
+              `flex min-w-0 flex-1 flex-col items-center gap-1 px-1 pb-2 pt-2.5 text-[11px] font-medium transition ${
+                isActive ? "text-accent-2" : "text-slate-400 active:text-white"
+              }`
+            }
+          >
+            {({ isActive }) => (
+              <>
+                <span className={`grid h-7 w-12 place-items-center rounded-full transition ${isActive ? "bg-accent/15" : ""}`}>
+                  <Icon d={n.icon} className="h-5 w-5" />
+                </span>
+                <span className="w-full truncate text-center">{n.short ?? n.label}</span>
+              </>
+            )}
+          </NavLink>
+        ))}
+      </div>
     </nav>
   );
 }
@@ -229,19 +264,19 @@ export default function AppShell() {
   return (
     <div className="min-h-screen">
       <header className="sticky top-0 z-30 border-b border-line bg-ink-900/85 backdrop-blur">
-        <div className="mx-auto flex h-16 max-w-[1600px] items-center gap-6 px-4 sm:px-6 lg:px-8">
-          <Logo size={30} sub="Sales CRM" />
+        <div className="mx-auto flex h-14 max-w-[1600px] items-center gap-4 px-4 sm:px-6 lg:h-16 lg:gap-6 lg:px-8">
+          <Logo size={28} sub="Sales CRM" />
           <Tabs className="hidden flex-1 items-center gap-1 lg:flex" />
           <div className="ml-auto flex items-center gap-2 lg:ml-0">
             <EmailControls />
             <UserMenu />
           </div>
         </div>
-        {/* phones/tablets: tabs scroll sideways under the logo row */}
-        <Tabs className="flex gap-1 overflow-x-auto border-t border-line px-4 py-2 sm:px-6 lg:hidden" />
       </header>
+      <BottomTabs />
 
-      <main className="mx-auto max-w-[1600px] px-4 py-6 sm:px-6 lg:px-8">
+      {/* bottom padding keeps content clear of the phone tab bar */}
+      <main className="mx-auto max-w-[1600px] px-4 pb-[calc(5.5rem+env(safe-area-inset-bottom))] pt-5 sm:px-6 lg:px-8 lg:py-6">
         <Outlet context={{ filters, setFilters }} />
       </main>
     </div>

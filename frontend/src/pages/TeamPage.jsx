@@ -50,9 +50,9 @@ export default function TeamPage() {
             <thead className="border-b border-line text-left text-[11px] uppercase tracking-wider text-slate-500">
               <tr>
                 <th className="px-4 py-3">Name</th>
-                <th className="px-4 py-3">Email</th>
+                <th className="hidden px-4 py-3 md:table-cell">Email</th>
                 <th className="px-4 py-3">Role</th>
-                <th className="px-4 py-3">Added</th>
+                <th className="hidden px-4 py-3 md:table-cell">Added</th>
                 <th className="px-4 py-3" />
               </tr>
             </thead>
@@ -62,18 +62,21 @@ export default function TeamPage() {
                   <td className="px-4 py-3 font-medium text-white">
                     {u.name}
                     {u.id === me.id && <span className="ml-2 text-xs text-slate-500">(you)</span>}
+                    <span className="block truncate text-xs font-normal text-slate-500 md:hidden">
+                      {u.is_owner ? "Access-key sign-in" : u.email}
+                    </span>
                   </td>
-                  <td className="px-4 py-3 text-slate-400">{u.is_owner ? "Access-key sign-in" : u.email}</td>
+                  <td className="hidden px-4 py-3 text-slate-400 md:table-cell">{u.is_owner ? "Access-key sign-in" : u.email}</td>
                   <td className="px-4 py-3">
                     <Pill className={u.role === "admin" ? "bg-accent/15 text-accent-2 ring-accent/40" : "text-slate-300 ring-line"}>
                       {u.role}
                     </Pill>
                     {!u.is_active && <Pill className="ml-1 text-rose-300 ring-rose-400/30">inactive</Pill>}
                   </td>
-                  <td className="whitespace-nowrap px-4 py-3 text-slate-500">{formatDate(u.created_at)}</td>
-                  <td className="whitespace-nowrap px-4 py-3 text-right">
+                  <td className="hidden whitespace-nowrap px-4 py-3 text-slate-500 md:table-cell">{formatDate(u.created_at)}</td>
+                  <td className="px-4 py-3 text-right md:whitespace-nowrap">
                     {!u.is_owner && u.id !== me.id && (
-                      <div className="flex justify-end gap-1.5">
+                      <div className="flex flex-col items-end gap-1.5 md:flex-row md:justify-end">
                         <button className="btn-ghost px-2.5 py-1 text-xs" onClick={() => resetPassword(u)}>
                           Reset password
                         </button>

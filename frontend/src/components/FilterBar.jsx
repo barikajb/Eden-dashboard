@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { useFacets } from "../hooks/queries.js";
 import { CALL_STATUSES } from "../lib/format.js";
 import { EMAIL_STATUSES } from "../lib/email.js";
@@ -12,16 +13,31 @@ const TOGGLES = [
   ["notMobile", "Not Mobile-Friendly"],
 ];
 
-const input = "input w-auto py-1.5";
+const input = "input w-full py-2 md:w-auto md:py-1.5";
 
 export default function FilterBar({ filters, setFilters }) {
   const facets = useFacets();
   const set = (key, value) => setFilters((f) => ({ ...f, [key]: value }));
-  const isDirty = Object.keys(EMPTY_FILTERS).some((k) => k !== "batchId" && filters[k] !== EMPTY_FILTERS[k]);
+  const active = Object.keys(EMPTY_FILTERS).filter((k) => k !== "batchId" && filters[k] !== EMPTY_FILTERS[k]).length;
+  const isDirty = active > 0;
+  const [open, setOpen] = useState(false); // phones only: filters fold away
+  const clear = () => setFilters((f) => ({ ...EMPTY_FILTERS, batchId: f.batchId }));
 
   return (
-    <div className="card space-y-3 p-4">
-      <div className="flex flex-wrap gap-2 items-center">
+    <div className="card space-y-3 p-3 md:p-4">
+      <div className="flex items-center gap-3 md:hidden">
+        <button className="btn-ghost flex-1 justify-between" onClick={() => setOpen((o) => !o)} aria-expanded={open}>
+          <span>Filters{active ? ` (${active})` : ""}</span>
+          <span className="text-slate-500">{open ? "▲" : "▼"}</span>
+        </button>
+        {isDirty && (
+          <button className="text-sm text-slate-400 underline" onClick={clear}>
+            Clear
+          </button>
+        )}
+      </div>
+      <div className={`${open ? "space-y-3" : "hidden"} md:block md:space-y-3`}>
+      <div className="grid grid-cols-2 items-center gap-2 md:flex md:flex-wrap">
         <select className={input} value={filters.zip} onChange={(e) => set("zip", e.target.value)} aria-label="Zip code">
           <option value="">Any zip code</option>
           {facets.data?.zip_codes.map((z) => (
@@ -41,12 +57,13 @@ export default function FilterBar({ filters, setFilters }) {
           ))}
         </select>
 
-        <div className="flex items-center gap-1">
+        <div className="col-span-2 flex items-center gap-1">
           <input
             type="number"
+            inputMode="numeric"
             min="0"
             placeholder="Min reviews"
-            className={`${input} w-28`}
+            className={`${input} min-w-0 flex-1 md:w-28 md:flex-none`}
             value={filters.minReviews}
             onChange={(e) => set("minReviews", e.target.value)}
           />
@@ -54,8 +71,9 @@ export default function FilterBar({ filters, setFilters }) {
           <input
             type="number"
             min="0"
+            inputMode="numeric"
             placeholder="Max reviews"
-            className={`${input} w-28`}
+            className={`${input} min-w-0 flex-1 md:w-28 md:flex-none`}
             value={filters.maxReviews}
             onChange={(e) => set("maxReviews", e.target.value)}
           />
@@ -79,17 +97,14 @@ export default function FilterBar({ filters, setFilters }) {
           onChange={(e) => set("emailStatus", e.target.value)}
           aria-label="Email status"
         >
-          <option value="">All email statuses</option>
+          <option value="">Any email status</option>
           {EMAIL_STATUSES.map((s) => (
             <option key={s.value} value={s.value}>{s.label}</option>
           ))}
         </select>
 
         {isDirty && (
-          <button
-            className="text-sm text-slate-400 underline hover:text-white"
-            onClick={() => setFilters((f) => ({ ...EMPTY_FILTERS, batchId: f.batchId }))}
-          >
+          <button className="hidden text-sm text-slate-400 underline hover:text-white md:inline" onClick={clear}>
             Clear filters
           </button>
         )}
@@ -101,7 +116,7 @@ export default function FilterBar({ filters, setFilters }) {
             key={key}
             aria-pressed={filters[key]}
             onClick={() => set(key, !filters[key])}
-            className={`rounded-full border px-3 py-1 text-sm transition ${
+            className={`rounded-full border px-3 py-1.5 text-sm transition md:py-1 ${
               filters[key]
                 ? "border-accent bg-accent/20 text-accent-2 shadow-[0_0_16px_-6px_rgb(14_165_233/0.9)]"
                 : "border-line bg-ink-900/60 text-slate-300 hover:border-line-strong hover:text-white"
@@ -110,6 +125,7 @@ export default function FilterBar({ filters, setFilters }) {
             {label}
           </button>
         ))}
+      </div>
       </div>
     </div>
   );

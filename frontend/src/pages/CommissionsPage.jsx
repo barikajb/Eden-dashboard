@@ -7,10 +7,10 @@ import { formatDate, money } from "../lib/format.js";
 
 function StatCard({ label, value, hint, highlight }) {
   return (
-    <div className={`card relative overflow-hidden p-5 ${highlight ? "glow-card" : ""}`}>
+    <div className={`card relative overflow-hidden p-4 sm:p-5 ${highlight ? "glow-card col-span-2 sm:col-span-1" : ""}`}>
       {highlight && <div className="glow-bar absolute inset-x-0 top-0 h-px" />}
       <p className="label">{label}</p>
-      <p className="mt-2 text-2xl font-semibold tracking-tight text-white sm:text-3xl">{value}</p>
+      <p className="mt-2 text-xl font-semibold tracking-tight text-white sm:text-3xl">{value}</p>
       {hint && <p className="mt-1 text-xs text-slate-500">{hint}</p>}
     </div>
   );
@@ -37,7 +37,7 @@ export default function CommissionsPage() {
 
       {summary.error && <p className="mb-4 text-sm text-rose-300">{summary.error.message}</p>}
 
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      <div className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
         <StatCard
           highlight
           label="Total collected revenue"
@@ -52,7 +52,23 @@ export default function CommissionsPage() {
       {isAdmin && (summary.data?.reps?.length ?? 0) > 0 && (
         <section className="mt-8">
           <h2 className="label mb-3">By rep</h2>
-          <div className="card overflow-x-auto">
+          <ul className="space-y-2 md:hidden">
+            {summary.data.reps.map((r) => (
+              <li key={r.rep_id ?? "none"} className="card flex items-center justify-between gap-3 p-4 text-sm">
+                <div className="min-w-0">
+                  <p className="truncate font-medium text-white">{r.rep_name}</p>
+                  <p className="text-xs text-slate-500">
+                    {r.closed_deals} won · {money(r.total_collected)} collected
+                  </p>
+                </div>
+                <div className="text-right">
+                  <p className="font-semibold text-accent-2">{money(r.commission_earned)}</p>
+                  <p className="text-[11px] text-slate-500">commission</p>
+                </div>
+              </li>
+            ))}
+          </ul>
+          <div className="card hidden overflow-x-auto md:block">
             <table className="min-w-full text-sm">
               <thead className="border-b border-line text-left text-[11px] uppercase tracking-wider text-slate-500">
                 <tr>
@@ -81,7 +97,42 @@ export default function CommissionsPage() {
 
       <section className="mt-8">
         <h2 className="label mb-3">Closed-won deals</h2>
-        <div className="card overflow-x-auto">
+        {!closed.isLoading && (closed.data ?? []).length > 0 && (
+          <ul className="space-y-2 md:hidden">
+            {closed.data.map((d) => {
+              const unpaid = d.amount_collected < d.deal_value;
+              return (
+                <li key={d.id}>
+                  <button onClick={() => setOpenId(d.id)} className="card w-full p-4 text-left text-sm">
+                    <div className="flex items-start justify-between gap-3">
+                      <div className="min-w-0">
+                        <p className="font-medium text-white">{d.business_name}</p>
+                        <p className="text-xs text-slate-500">
+                          {[d.package_name, d.assigned_rep_name ?? "Unassigned", formatDate(d.updated_at)].filter(Boolean).join(" · ")}
+                        </p>
+                      </div>
+                      <p className="shrink-0 font-semibold text-white">{money(d.deal_value)}</p>
+                    </div>
+                    <div className="mt-3 grid grid-cols-4 gap-2 rounded-lg border border-line bg-ink-900/60 p-2 text-center">
+                      {[
+                        ["Collected", d.amount_collected, unpaid ? "text-amber-300" : "text-emerald-300"],
+                        ["Rep", d.rep_commission, "text-accent-2"],
+                        ["Eng", d.engineering_split, "text-slate-200"],
+                        ["Biz", d.business_split, "text-slate-200"],
+                      ].map(([label, v, tone]) => (
+                        <div key={label} className="min-w-0">
+                          <p className="text-[10px] uppercase tracking-wide text-slate-500">{label}</p>
+                          <p className={`truncate text-xs font-semibold ${tone}`}>{money(v)}</p>
+                        </div>
+                      ))}
+                    </div>
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+        <div className={`card overflow-x-auto ${!closed.isLoading && (closed.data ?? []).length > 0 ? "hidden md:block" : ""}`}>
           {closed.isLoading ? (
             <p className="p-6 text-sm text-slate-500">Loading…</p>
           ) : (closed.data ?? []).length === 0 ? (
@@ -126,7 +177,7 @@ export default function CommissionsPage() {
             </table>
           )}
         </div>
-        <p className="mt-2 text-xs text-slate-500">Click a deal to update the amount collected — the splits recalculate automatically.</p>
+        <p className="mt-2 text-xs text-slate-500">Tap a deal to update the amount collected — the splits recalculate automatically.</p>
       </section>
 
       <BusinessDrawer
