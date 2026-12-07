@@ -7,7 +7,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from .auth import get_current_user
 from .config import get_settings
-from .db import close_pool, init_pool
+from .db import close_pool, get_pool, init_pool
 from .routers import auth, batches, bookings, businesses, call_logs, commissions, deals
 from .services.auditor import AuditWorker
 
@@ -44,6 +44,13 @@ app.add_middleware(
 
 @app.get("/health")
 async def health():
+    return {"ok": True}
+
+
+@app.get("/health/db")
+async def health_db():
+    """Used by the keepalive during work hours so Neon doesn't pause between clicks."""
+    await get_pool().fetchval("SELECT 1")
     return {"ok": True}
 
 

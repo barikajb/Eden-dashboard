@@ -12,6 +12,7 @@ from ..auth import (
     clear_failures,
     create_token,
     ensure_owner_user,
+    forget_user,
     get_current_user,
     hash_password,
     record_failure,
@@ -128,4 +129,5 @@ async def update_user(user_id: UUID, body: UserPatch, admin: CurrentUser = Depen
         "RETURNING id, name, email, role, is_active, google_calendar_id, created_at",
         *params,
     )
+    forget_user(user_id)
     return _user_dict(row, with_email=True)

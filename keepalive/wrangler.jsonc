@@ -1,10 +1,13 @@
-// Keeps the Render free-tier API awake so Cal.com webhooks and first page loads don't hit a cold start.
+// Keeps the Render free-tier API awake (and the Neon database during work hours) so clicks don't hit a cold start.
 // Deploy from this folder with:  npx wrangler deploy
 {
   "name": "eden-api-keepalive",
   "main": "src/index.js",
   "compatibility_date": "2026-06-01",
   "workers_dev": false,
-  "triggers": { "crons": ["*/10 * * * *"] },
-  "vars": { "TARGET_URL": "https://eden-dashboard-api.onrender.com/health" }
+  "triggers": { "crons": ["*/4 * * * *"] },
+  "vars": {
+    "TARGET_URL": "https://eden-dashboard-api.onrender.com/health",
+    "DB_URL": "https://eden-dashboard-api.onrender.com/health/db"
+  }
 }

@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import { NavLink, Outlet, useLocation } from "react-router-dom";
+import { api } from "../api/client.js";
 import { useAuth } from "../auth/AuthContext.jsx";
 import { EMPTY_FILTERS } from "../lib/filters.js";
 import Logo from "./ui/Logo.jsx";
@@ -96,8 +98,20 @@ function UserMenu() {
   );
 }
 
+/** Load the other tabs' data in the background right after sign-in, so opening them is instant. */
+function usePrefetchTabs() {
+  const qc = useQueryClient();
+  const { isAdmin } = useAuth();
+  useEffect(() => {
+    qc.prefetchQuery({ queryKey: ["deals", {}], queryFn: () => api.listDeals({}) });
+    qc.prefetchQuery({ queryKey: ["commissions"], queryFn: api.commissions });
+    if (isAdmin) qc.prefetchQuery({ queryKey: ["users"], queryFn: api.listUsers });
+  }, [qc, isAdmin]);
+}
+
 export default function AppShell() {
   const location = useLocation();
+  usePrefetchTabs();
   // Lead Finder filters live here so they survive moving between pages
   const [filters, setFilters] = useState(EMPTY_FILTERS);
 

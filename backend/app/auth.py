@@ -130,6 +130,28 @@ def _user_from_row(row) -> CurrentUser:
     return CurrentUser(id=row["id"], name=row["name"], email=row["email"], role=row["role"])
 
 
+# Signed-in user lookups are cached briefly so each click skips one database round trip.
+# The API runs as a single process, so forget_user() (called whenever a user is edited)
+# still makes demotions and deactivations take effect immediately.
+_USER_TTL = 60.0
+_user_cache: dict[UUID, tuple[float, CurrentUser | None]] = {}
+
+
+def forget_user(user_id: UUID) -> None:
+    _user_cache.pop(user_id, None)
+
+
+async def _active_user(user_id: UUID) -> CurrentUser | None:
+    now = time.monotonic()
+    hit = _user_cache.get(user_id)
+    if hit and hit[0] > now:
+        return hit[1]
+    row = await get_pool().fetchrow(f"SELECT {USER_COLUMNS} FROM users WHERE id = $1", user_id)
+    user = _user_from_row(row) if row is not None and row["is_active"] else None
+    _user_cache[user_id] = (now + _USER_TTL, user)
+    return user
+
+
 async def ensure_owner_user() -> CurrentUser:
     """The built-in admin that the shared access key signs in as (created on first use).
 
@@ -187,11 +209,10 @@ async def get_current_user(
             user_id = UUID(payload["sub"])
         except (jwt.PyJWTError, KeyError, ValueError):
             raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Your session has expired. Please sign in again.")
-        # role/active are read fresh, so demoting or disabling a user takes effect immediately
-        row = await get_pool().fetchrow(f"SELECT {USER_COLUMNS} FROM users WHERE id = $1", user_id)
-        if row is None or not row["is_active"]:
+        user = await _active_user(user_id)
+        if user is None:
             raise HTTPException(status.HTTP_401_UNAUTHORIZED, "This account is no longer active.")
-        return _user_from_row(row)
+        return user
 
     if x_api_key is not None:
         check_lockout(request)
