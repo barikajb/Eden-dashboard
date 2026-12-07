@@ -11,6 +11,7 @@ export const EMPTY_FILTERS = {
   minReviews: "",
   maxReviews: "",
   callStatus: "",
+  emailStatus: "",
 };
 
 /** UI filter state -> GET /api/businesses query params */
@@ -28,5 +29,6 @@ export function toParams(f) {
     min_reviews: f.minReviews === "" ? undefined : f.minReviews,
     max_reviews: f.maxReviews === "" ? undefined : f.maxReviews,
     call_status: f.callStatus || undefined,
+    email_status: f.emailStatus || undefined,
   };
 }

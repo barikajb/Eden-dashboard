@@ -106,4 +106,12 @@ export const api = {
   createCallLog: (payload) => request("/api/call-logs", { method: "POST", body: payload }),
   commissions: () => request("/api/commissions/summary"),
   listBookings: (businessId) => request(`/api/bookings/${encodeURIComponent(businessId)}`),
+
+  // email outreach
+  gmailStatus: () => request("/api/auth/gmail/status"),
+  gmailLoginUrl: () => request("/api/auth/gmail/login"),
+  syncReplies: () => request("/api/emails/sync-replies", { method: "POST" }),
+  listEmailTemplates: () => request("/api/email-templates"),
+  sendEmail: (payload) => request("/api/emails/send", { method: "POST", body: payload }),
+  businessEmails: (businessId) => request(`/api/businesses/${encodeURIComponent(businessId)}/emails`),
 };

@@ -14,7 +14,7 @@ import httpx
 
 from ..config import Settings
 from ..db import get_pool
-from .detectors import AuditResult, analyze, needs_browser
+from .detectors import AuditResult, analyze, contact_page_urls, extract_emails, needs_browser, pick_business_email
 
 log = logging.getLogger("auditor")
 
@@ -135,9 +135,37 @@ def _merge(fast: AuditResult, deep: AuditResult) -> AuditResult:
     )
 
 
+async def find_contact_email(html: str, page_url: str, client: httpx.AsyncClient, timeout_s: float) -> str | None:
+    """First business email on the homepage, else on its linked contact page (plain HTTP fetch, no browser)."""
+    emails = extract_emails(html) if html else []
+    if not emails:
+        for contact_url in contact_page_urls(html, page_url):
+            try:
+                resp = await client.get(contact_url, headers=BROWSER_HEADERS, timeout=timeout_s, follow_redirects=True)
+            except httpx.HTTPError:
+                continue
+            if resp.status_code < 400:
+                emails = extract_emails(resp.text[:MAX_HTML_CHARS])
+                if emails:
+                    break
+    return pick_business_email(emails, page_url)
+
+
 async def audit_site(
     url: str, client: httpx.AsyncClient, browser: BrowserPool, timeout_s: float, deep: bool = False
 ) -> AuditResult:
+    """Check the site's features, then look for a contact email in the same page (and its contact page)."""
+    result, html, final_url = await _audit_page(url, client, browser, timeout_s, deep)
+    try:
+        result.contact_email = await find_contact_email(html, final_url, client, timeout_s)
+    except Exception as exc:  # noqa: BLE001 - an email miss must never fail the audit
+        log.info("Email scan failed for %s: %s", url, exc)
+    return result
+
+
+async def _audit_page(
+    url: str, client: httpx.AsyncClient, browser: BrowserPool, timeout_s: float, deep: bool
+) -> tuple[AuditResult, str, str]:
     url = normalize_url(url)
     cert_invalid = False
     status_code = 0
@@ -176,15 +204,17 @@ async def audit_site(
         if cert_invalid:
             fast.has_ssl = False
         if not deep or (fast.has_ai_chatbot and fast.has_online_ordering):
-            return fast
+            return fast, html, final_url
         try:
             d_url, d_html, d_urls = await browser.render(
                 final_url, timeout_s=timeout_s * 2, ignore_https_errors=cert_invalid
             )
         except Exception as exc:  # noqa: BLE001
             log.info("Deep check failed for %s, keeping fast result: %s", url, exc)
-            return fast
-        return _merge(fast, analyze(d_html[:MAX_HTML_CHARS], d_url, d_urls))
+            return fast, html, final_url
+        d_html = d_html[:MAX_HTML_CHARS]
+        # scan the rendered page too: some sites inject the footer (and its email) with JavaScript
+        return _merge(fast, analyze(d_html, d_url, d_urls)), html + "\n" + d_html, final_url
 
     if use_browser:
         try:
@@ -205,7 +235,7 @@ async def audit_site(
     result = analyze(html, final_url, resource_urls)
     if cert_invalid:
         result.has_ssl = False
-    return result
+    return result, html, final_url
 
 
 class AuditWorker:
@@ -259,6 +289,8 @@ class AuditWorker:
                     max(1, self.settings.audit_concurrency),
                 )
                 if not rows:
+                    if await self._scan_emails_backlog():
+                        continue
                     try:
                         await asyncio.wait_for(self._wake.wait(), timeout=300)
                     except asyncio.TimeoutError:
@@ -275,6 +307,44 @@ class AuditWorker:
             except Exception:  # noqa: BLE001
                 log.exception("Audit worker loop error; retrying in 10s")
                 await asyncio.sleep(10)
+
+    async def _scan_emails_backlog(self) -> bool:
+        """Look for contact emails on sites audited before email scanning existed. Returns True if it did any."""
+        pool = get_pool()
+        rows = await pool.fetch(
+            """
+            SELECT place_id, website_url FROM businesses
+            WHERE email_scanned_at IS NULL AND audit_status = 'completed' AND website_url IS NOT NULL
+            ORDER BY created_at
+            LIMIT $1
+            """,
+            max(1, self.settings.audit_concurrency),
+        )
+        await asyncio.gather(*(self._scan_email_one(r["place_id"], r["website_url"]) for r in rows))
+        return bool(rows)
+
+    async def _scan_email_one(self, place_id: str, website_url: str) -> None:
+        timeout_s = self.settings.audit_http_timeout_seconds
+        email = None
+        try:
+            url = normalize_url(website_url)
+            try:
+                resp = await self.client.get(url, headers=BROWSER_HEADERS, timeout=timeout_s, follow_redirects=True)
+            except httpx.ConnectError:
+                async with httpx.AsyncClient(verify=False) as insecure:  # expired certificates are common here
+                    resp = await insecure.get(url, headers=BROWSER_HEADERS, timeout=timeout_s, follow_redirects=True)
+            if resp.status_code < 400:
+                email = await asyncio.wait_for(
+                    find_contact_email(resp.text[:MAX_HTML_CHARS], str(resp.url), self.client, timeout_s),
+                    timeout=SITE_TIMEOUT_SECONDS,
+                )
+        except Exception as exc:  # noqa: BLE001
+            log.info("Email scan failed for %s (%s): %s", place_id, website_url, exc)
+        await get_pool().execute(
+            "UPDATE businesses SET contact_email = COALESCE(contact_email, $2), email_scanned_at = now() WHERE place_id = $1",
+            place_id,
+            email,
+        )
 
     async def _audit_one(self, place_id: str, website_url: str) -> None:
         pool = get_pool()
@@ -309,6 +379,7 @@ class AuditWorker:
             SET has_ssl = $2, is_mobile_friendly = $3,
                 has_ai_chatbot = $4, chatbot_vendor = $5,
                 has_online_ordering = $6, ordering_provider = $7,
+                contact_email = COALESCE(contact_email, $8), email_scanned_at = now(),
                 audit_status = 'completed', audit_error = NULL, audit_attempts = 0, last_audited_at = now()
             WHERE place_id = $1 AND audit_status = 'pending'
             """,
@@ -319,4 +390,5 @@ class AuditWorker:
             result.chatbot_vendor,
             result.has_online_ordering,
             result.ordering_provider,
+            result.contact_email,
         )

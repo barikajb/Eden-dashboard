@@ -165,3 +165,47 @@ export function useUpdateUser() {
     onSuccess: () => qc.invalidateQueries({ queryKey: ["users"] }),
   });
 }
+
+// ---------------------------------------------------------------------------
+// email outreach
+// ---------------------------------------------------------------------------
+export function useGmailStatus() {
+  return useQuery({ queryKey: ["gmailStatus"], queryFn: api.gmailStatus, staleTime: 5 * 60_000 });
+}
+
+export function useEmailTemplates() {
+  return useQuery({ queryKey: ["emailTemplates"], queryFn: api.listEmailTemplates, staleTime: 10 * 60_000 });
+}
+
+export function useBusinessEmails(businessId) {
+  return useQuery({
+    queryKey: ["businessEmails", businessId],
+    queryFn: () => api.businessEmails(businessId),
+    enabled: Boolean(businessId),
+  });
+}
+
+export function useSendEmail() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: api.sendEmail,
+    onSuccess: (log) => {
+      qc.invalidateQueries({ queryKey: ["businessEmails", log.business_id] });
+      qc.invalidateQueries({ queryKey: ["businesses"] });
+    },
+    // the connection may have expired: refresh the header pill
+    onError: (err) => err.status === 409 && qc.invalidateQueries({ queryKey: ["gmailStatus"] }),
+  });
+}
+
+export function useSyncReplies() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: api.syncReplies,
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["businessEmails"] });
+      qc.invalidateQueries({ queryKey: ["businesses"] });
+    },
+    onError: (err) => err.status === 409 && qc.invalidateQueries({ queryKey: ["gmailStatus"] }),
+  });
+}

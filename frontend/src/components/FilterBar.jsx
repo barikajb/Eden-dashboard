@@ -1,5 +1,6 @@
 import { useFacets } from "../hooks/queries.js";
 import { CALL_STATUSES } from "../lib/format.js";
+import { EMAIL_STATUSES } from "../lib/email.js";
 import { EMPTY_FILTERS } from "../lib/filters.js";
 
 const TOGGLES = [
@@ -68,6 +69,18 @@ export default function FilterBar({ filters, setFilters }) {
         >
           <option value="">Any call status</option>
           {CALL_STATUSES.map((s) => (
+            <option key={s.value} value={s.value}>{s.label}</option>
+          ))}
+        </select>
+
+        <select
+          className={input}
+          value={filters.emailStatus}
+          onChange={(e) => set("emailStatus", e.target.value)}
+          aria-label="Email status"
+        >
+          <option value="">All email statuses</option>
+          {EMAIL_STATUSES.map((s) => (
             <option key={s.value} value={s.value}>{s.label}</option>
           ))}
         </select>

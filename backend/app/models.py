@@ -1,3 +1,4 @@
+import re
 from datetime import datetime
 from decimal import Decimal
 from typing import Literal
@@ -25,6 +26,17 @@ class PullRequest(BaseModel):
 class BusinessPatch(BaseModel):
     call_status: CallStatus | None = None
     caller_notes: str | None = Field(default=None, max_length=5000)
+    contact_email: str | None = Field(default=None, max_length=320)
+
+    @field_validator("contact_email")
+    @classmethod
+    def _email(cls, v: str | None) -> str | None:
+        v = (v or "").strip().lower()
+        if not v:
+            return None
+        if not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", v):
+            raise ValueError("enter a valid email address")
+        return v
 
 
 # ---------------------------------------------------------------------------
@@ -91,3 +103,27 @@ class CallLogCreate(BaseModel):
     notes: str | None = Field(default=None, max_length=5000)
     next_follow_up: datetime | None = None
 
+
+
+EmailStatus = Literal["not_emailed", "emailed", "replied"]
+
+
+class EmailSend(BaseModel):
+    business_id: str = Field(min_length=1, max_length=300)
+    template_id: int | None = None
+    recipient_email: str = Field(pattern=_EMAIL_RE, max_length=320)
+    subject: str = Field(min_length=1, max_length=300)
+    body_html: str = Field(min_length=1, max_length=50_000)
+
+    @field_validator("recipient_email")
+    @classmethod
+    def _lower(cls, v: str) -> str:
+        return v.strip().lower()
+
+    @field_validator("subject")
+    @classmethod
+    def _one_line(cls, v: str) -> str:
+        v = " ".join(v.split())
+        if not v:
+            raise ValueError("subject cannot be empty")
+        return v

@@ -1,8 +1,10 @@
 import { useEffect, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { NavLink, Outlet, useLocation } from "react-router-dom";
+import { NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { api } from "../api/client.js";
 import { useAuth } from "../auth/AuthContext.jsx";
+import { useGmailStatus, useSyncReplies } from "../hooks/queries.js";
+import { useToast } from "./ui/Toast.jsx";
 import { EMPTY_FILTERS } from "../lib/filters.js";
 import Logo from "./ui/Logo.jsx";
 
@@ -98,6 +100,109 @@ function UserMenu() {
   );
 }
 
+const MAIL_ICON = "M4 6h16a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1zM3.5 7l8.5 6 8.5-6";
+const SYNC_ICON = "M20 11a8 8 0 0 0-14.9-3.5M4 4v4h4M4 13a8 8 0 0 0 14.9 3.5M20 20v-4h-4";
+
+/** Header controls for the shared Eden outreach mailbox: connection status / connect button, and Sync Replies. */
+function EmailControls() {
+  const { isAdmin } = useAuth();
+  const toast = useToast();
+  const status = useGmailStatus();
+  const sync = useSyncReplies();
+  const [connecting, setConnecting] = useState(false);
+  const s = status.data;
+  if (!s) return null;
+
+  async function connect() {
+    setConnecting(true);
+    try {
+      const { url } = await api.gmailLoginUrl();
+      window.location.assign(url);
+    } catch (e) {
+      toast.error(e.message);
+      setConnecting(false);
+    }
+  }
+
+  function syncReplies() {
+    sync.mutate(undefined, {
+      onSuccess: ({ checked, replied, bounced }) => {
+        if (replied || bounced) {
+          toast.success(
+            [replied && `${replied} new ${replied === 1 ? "reply" : "replies"}`, bounced && `${bounced} bounced`].filter(Boolean).join(" · "),
+          );
+        } else toast.success(checked ? `No new replies (checked ${checked} emails)` : "No sent emails to check yet");
+      },
+      onError: (e) => toast.error(e.message),
+    });
+  }
+
+  if (!s.connected) {
+    if (!isAdmin) {
+      return (
+        <span className="hidden items-center gap-2 rounded-lg px-2.5 py-1.5 text-xs text-slate-500 sm:inline-flex" title="Ask an admin to connect the Eden email">
+          <span className="h-2 w-2 rounded-full bg-slate-600" />
+          Email not connected
+        </span>
+      );
+    }
+    return (
+      <button
+        className="btn-ghost px-2.5 py-1.5 text-xs"
+        onClick={connect}
+        disabled={connecting || !s.configured}
+        title={s.configured ? "Sign in with the Eden Gmail account to send emails from the dashboard" : "Google OAuth settings are missing on the server"}
+      >
+        <Icon d={MAIL_ICON} />
+        <span className="hidden xl:inline">{connecting ? "Opening Google…" : s.configured ? "Connect Eden Email" : "Email not set up"}</span>
+      </button>
+    );
+  }
+
+  return (
+    <div className="flex items-center gap-1.5">
+      <span
+        className="inline-flex items-center gap-2 rounded-lg border border-emerald-400/25 bg-emerald-500/10 px-2.5 py-1.5 text-xs font-medium text-emerald-200"
+        title={`Emails send from ${s.email}`}
+      >
+        <span className="h-2 w-2 rounded-full bg-emerald-400 shadow-[0_0_8px_rgb(52_211_153/0.8)]" />
+        <span className="hidden max-w-[14rem] truncate 2xl:inline">{s.email}</span>
+        <span className="2xl:hidden">Email</span>
+      </span>
+      <button className="btn-ghost px-2.5 py-1.5 text-xs" onClick={syncReplies} disabled={sync.isPending} title="Check Gmail for replies to sent emails">
+        <span className={sync.isPending ? "animate-spin" : ""}>
+          <Icon d={SYNC_ICON} />
+        </span>
+        <span className="hidden xl:inline">{sync.isPending ? "Syncing…" : "Sync Replies"}</span>
+      </button>
+      {isAdmin && (
+        <button className="hidden text-[11px] text-slate-500 hover:text-white 2xl:inline" onClick={connect} disabled={connecting} title="Connect a different Gmail account">
+          Switch
+        </button>
+      )}
+    </div>
+  );
+}
+
+/** After the Google consent screen the API sends the browser back with ?gmail=connected|error. */
+function useGmailReturn() {
+  const toast = useToast();
+  const navigate = useNavigate();
+  const location = useLocation();
+  const qc = useQueryClient();
+  useEffect(() => {
+    const params = new URLSearchParams(location.search);
+    const result = params.get("gmail");
+    if (!result) return;
+    if (result === "connected") toast.success("Eden email connected. You can send emails from any lead now.");
+    else toast.error(params.get("message") || "Could not connect the Eden email.");
+    qc.invalidateQueries({ queryKey: ["gmailStatus"] });
+    params.delete("gmail");
+    params.delete("message");
+    navigate({ pathname: location.pathname, search: params.toString() }, { replace: true });
+  }, [location.search]); // eslint-disable-line react-hooks/exhaustive-deps
+}
+
 /** Load the other tabs' data in the background right after sign-in, so opening them is instant. */
 function usePrefetchTabs() {
   const qc = useQueryClient();
@@ -112,6 +217,7 @@ function usePrefetchTabs() {
 export default function AppShell() {
   const location = useLocation();
   usePrefetchTabs();
+  useGmailReturn();
   // Lead Finder filters live here so they survive moving between pages
   const [filters, setFilters] = useState(EMPTY_FILTERS);
 
@@ -126,7 +232,8 @@ export default function AppShell() {
         <div className="mx-auto flex h-16 max-w-[1600px] items-center gap-6 px-4 sm:px-6 lg:px-8">
           <Logo size={30} sub="Sales CRM" />
           <Tabs className="hidden flex-1 items-center gap-1 lg:flex" />
-          <div className="ml-auto lg:ml-0">
+          <div className="ml-auto flex items-center gap-2 lg:ml-0">
+            <EmailControls />
             <UserMenu />
           </div>
         </div>

@@ -36,6 +36,20 @@ class Settings(BaseSettings):
     # Cal.com webhook signing secret (Cal.com -> Settings -> Developer -> Webhooks)
     cal_webhook_secret: str = ""
 
+    # Gmail outreach (Google Cloud OAuth client, "Web application" type)
+    google_client_id: str = ""
+    google_client_secret: str = ""
+    gmail_redirect_uri: str = ""  # https://<api host>/api/auth/gmail/callback
+    # where the browser lands after connecting Gmail; defaults to the first CORS origin
+    frontend_url: str = ""
+    # CAN-SPAM: physical mailing address printed in every outreach email footer.
+    # Sending is refused until it is set.
+    mailing_address: str = ""
+    # public base URL of this API, used for unsubscribe links (derived from GMAIL_REDIRECT_URI if empty)
+    public_api_url: str = ""
+    # demo page linked from templates as {{demo_link}}
+    demo_base_url: str = "https://eden-xi.com/demo"
+
     @property
     def jwt_signing_key(self) -> str:
         if self.jwt_secret:
@@ -44,6 +58,19 @@ class Settings(BaseSettings):
         import hmac
 
         return hmac.new(self.app_api_key.encode(), b"eden-dashboard-jwt", hashlib.sha256).hexdigest()
+
+    @property
+    def frontend_base(self) -> str:
+        return (self.frontend_url or (self.cors_origin_list or ["http://localhost:5173"])[0]).rstrip("/")
+
+    @property
+    def api_base(self) -> str:
+        if self.public_api_url:
+            return self.public_api_url.rstrip("/")
+        marker = "/api/auth/gmail/callback"
+        if self.gmail_redirect_uri.endswith(marker):
+            return self.gmail_redirect_uri[: -len(marker)]
+        return ""
 
     @property
     def cors_origin_list(self) -> list[str]:

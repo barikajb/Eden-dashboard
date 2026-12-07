@@ -3,7 +3,7 @@ from uuid import UUID
 from fastapi import APIRouter, HTTPException, Query
 
 from ..db import get_pool
-from ..models import BusinessPatch, CallStatus
+from ..models import BusinessPatch, CallStatus, EmailStatus
 
 router = APIRouter(prefix="/api/businesses", tags=["businesses"])
 
@@ -12,8 +12,16 @@ COLUMNS = """
     b.rating::float8 AS rating, b.review_count, b.has_phone, b.has_website,
     b.has_ai_chatbot, b.has_online_ordering, b.has_ssl, b.is_mobile_friendly,
     b.chatbot_vendor, b.ordering_provider, b.audit_status, b.audit_error, b.last_audited_at,
-    b.call_status, b.caller_notes, b.created_at, b.updated_at
+    b.call_status, b.caller_notes, b.contact_email, b.unsubscribed_at, b.created_at, b.updated_at
 """
+
+# 'replied' if any outreach email got a reply, 'emailed' if any was sent, else 'not_emailed'
+EMAIL_STATUS_SQL = """(
+    SELECT CASE WHEN bool_or(e.status = 'replied') THEN 'replied'
+                WHEN count(*) > 0 THEN 'emailed'
+                ELSE 'not_emailed' END
+    FROM email_logs e WHERE e.business_id = b.place_id
+)"""
 
 BOOL_FILTERS = (
     "has_phone",
@@ -39,6 +47,7 @@ async def list_businesses(
     min_reviews: int | None = Query(default=None, ge=0),
     max_reviews: int | None = Query(default=None, ge=0),
     call_status: CallStatus | None = None,
+    email_status: EmailStatus | None = None,
     limit: int = Query(default=2000, ge=1, le=5000),
 ):
     where: list[str] = []
@@ -73,10 +82,13 @@ async def list_businesses(
         add("b.review_count <= {}", max_reviews)
     if call_status:
         add("b.call_status = {}", call_status)
+    if email_status:
+        where.append(EMAIL_STATUS_SQL + " = '" + email_status + "'")  # Literal-validated, safe to inline
 
     params.append(limit)
     sql = f"""
-        SELECT {COLUMNS}, od.id AS open_deal_id, od.stage AS open_deal_stage
+        SELECT {COLUMNS}, od.id AS open_deal_id, od.stage AS open_deal_stage,
+               {EMAIL_STATUS_SQL} AS email_status
         FROM businesses b
         LEFT JOIN deals od
                ON od.business_id = b.place_id AND od.stage IN ('Cold', 'Demo Sent', 'Meeting Booked')
@@ -107,7 +119,7 @@ async def update_business(place_id: str, body: BusinessPatch):
 
     sets = []
     params: list = [place_id]
-    for col in ("call_status", "caller_notes"):
+    for col in ("call_status", "caller_notes", "contact_email"):
         if col in changes:
             params.append(changes[col])
             sets.append(f"{col} = ${len(params)}")

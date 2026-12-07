@@ -8,7 +8,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from .auth import get_current_user
 from .config import get_settings
 from .db import close_pool, get_pool, init_pool
-from .routers import auth, batches, bookings, businesses, call_logs, commissions, deals
+from .routers import auth, batches, bookings, businesses, call_logs, commissions, deals, emails
 from .services.auditor import AuditWorker
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
@@ -64,3 +64,5 @@ app.include_router(businesses.router, dependencies=signed_in)
 app.include_router(deals.router)
 app.include_router(call_logs.router)
 app.include_router(commissions.router)
+# signed-in checks are per route: the Gmail OAuth callback and unsubscribe links are public
+app.include_router(emails.router)

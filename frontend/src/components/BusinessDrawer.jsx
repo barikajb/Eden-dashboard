@@ -10,6 +10,7 @@ import {
   useUsers,
 } from "../hooks/queries.js";
 import { displayDomain, money, OUTCOMES, outcomeTone, splitOf, STAGES, STAGE_STYLES, telHref, timeAgo, formatDateTime } from "../lib/format.js";
+import EmailPanel from "./EmailPanel.jsx";
 import Drawer from "./ui/Drawer.jsx";
 import { Pill, StagePill } from "./ui/Pill.jsx";
 import { useToast } from "./ui/Toast.jsx";
@@ -44,11 +45,46 @@ export default function BusinessDrawer({ business, deal: dealProp, onClose }) {
           <ContactSection b={business} />
           <DealSection placeId={placeId} deal={deal} loading={!dealProp && lookup.isLoading} />
           <Meetings placeId={placeId} />
-          <CallLogForm placeId={placeId} />
-          <CallHistory placeId={placeId} />
+          <OutreachTabs key={placeId} business={business} />
         </>
       )}
     </Drawer>
+  );
+}
+
+/** Calls | Email switcher for the outreach part of the drawer. */
+function OutreachTabs({ business }) {
+  const [tab, setTab] = useState("calls");
+  const tabs = [
+    ["calls", "📞 Calls"],
+    ["email", "✉ Email"],
+  ];
+  return (
+    <section className="space-y-4">
+      <div className="flex rounded-xl border border-line bg-ink-900/60 p-1" role="tablist" aria-label="Outreach">
+        {tabs.map(([id, label]) => (
+          <button
+            key={id}
+            role="tab"
+            aria-selected={tab === id}
+            onClick={() => setTab(id)}
+            className={`flex-1 rounded-lg px-3 py-1.5 text-sm font-medium transition ${
+              tab === id ? "bg-accent/15 text-white ring-1 ring-inset ring-accent/40" : "text-slate-400 hover:text-white"
+            }`}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+      {tab === "calls" ? (
+        <>
+          <CallLogForm placeId={business.place_id} />
+          <CallHistory placeId={business.place_id} />
+        </>
+      ) : (
+        <EmailPanel business={business} />
+      )}
+    </section>
   );
 }
 

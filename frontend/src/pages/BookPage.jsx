@@ -5,6 +5,11 @@ import { CAL_LINK } from "../lib/booking.js";
 
 const NAMESPACE = "walkthrough";
 
+// Links from outreach emails / the eden-xi.com demo page carry ?biz=<business name>. Cal.com pre-fills
+// booking questions whose identifier matches, and the webhook matches bookings to leads by that name.
+const BIZ = (new URLSearchParams(window.location.search).get("biz") || "").trim().slice(0, 120);
+const PREFILL = BIZ ? { business_name: BIZ, company: BIZ } : {};
+
 /** Public page for prospects: Eden.xi branding around the Cal.com scheduler (cal.com/<CAL_LINK>). */
 export default function BookPage() {
   const [booked, setBooked] = useState(false);
@@ -69,7 +74,7 @@ export default function BookPage() {
           <Cal
             namespace={NAMESPACE}
             calLink={CAL_LINK}
-            config={{ layout: "month_view", theme: "dark" }}
+            config={{ layout: "month_view", theme: "dark", ...PREFILL }}
             style={{ width: "100%", minHeight: 620, overflow: "auto" }}
           />
         ) : (
