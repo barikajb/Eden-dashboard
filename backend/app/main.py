@@ -18,6 +18,7 @@ logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name
 async def lifespan(app: FastAPI):
     settings = get_settings()
     await init_pool(settings)
+    await insights.fail_interrupted_jobs()
     app.state.http = httpx.AsyncClient(
         limits=httpx.Limits(max_connections=20, max_keepalive_connections=10),
     )

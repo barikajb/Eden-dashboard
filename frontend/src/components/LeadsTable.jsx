@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { useCreateDeal, useUpdateBusiness } from "../hooks/queries.js";
 import { CALL_STATUSES, displayDomain, pitchHooks, telHref } from "../lib/format.js";
+import { DEFAULT_TONE, INDUSTRY_TONES } from "./AiAudit.jsx";
 import { Pill, StagePill } from "./ui/Pill.jsx";
 import { useToast } from "./ui/Toast.jsx";
 
@@ -33,6 +34,25 @@ function Badges({ b }) {
         </Pill>
       ))}
       {hooks.length === 0 && using.length === 0 && <span className="text-xs text-slate-600">—</span>}
+    </div>
+  );
+}
+
+/** AI-detected industry + scraped contact email (shown once a lead has them). */
+function LeadMeta({ b }) {
+  if (!b.industry_category && !b.contact_email) return null;
+  return (
+    <div className="mt-1 flex flex-wrap items-center gap-1.5 text-xs">
+      {b.industry_category && (
+        <Pill className={INDUSTRY_TONES[b.industry_category] ?? DEFAULT_TONE} title={b.ai_audit_summary || undefined}>
+          {b.industry_category}
+        </Pill>
+      )}
+      {b.contact_email && (
+        <a href={`mailto:${b.contact_email}`} className="max-w-[220px] truncate text-slate-400 hover:text-accent-2" title={b.contact_email}>
+          ✉ {b.contact_email}
+        </a>
+      )}
     </div>
   );
 }
@@ -130,6 +150,7 @@ function LeadCard({ b, onOpen }) {
           {displayDomain(b.website_url)}
         </a>
       )}
+      <LeadMeta b={b} />
       <div className="mt-2.5">
         <Badges b={b} />
       </div>
@@ -207,6 +228,7 @@ export default function LeadsTable({ rows, loading, onOpen }) {
                   </a>
                 )}
                 {b.address && <p className="mt-0.5 max-w-[260px] text-xs text-slate-500">{b.address}</p>}
+                <LeadMeta b={b} />
                 <button onClick={() => onOpen(b.place_id)} className="mt-1 text-xs text-accent-2 hover:underline">
                   Details & call log →
                 </button>

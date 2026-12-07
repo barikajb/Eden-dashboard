@@ -1,6 +1,7 @@
 import { useDeferredValue, useMemo, useState } from "react";
 import { useBatches, useBusinesses } from "../hooks/queries.js";
 import { downloadCsv } from "../lib/csv.js";
+import BulkAudit from "./BulkAudit.jsx";
 import BusinessDrawer from "./BusinessDrawer.jsx";
 import FilterBar from "./FilterBar.jsx";
 import LeadsTable from "./LeadsTable.jsx";
@@ -49,9 +50,12 @@ export default function LeadExplorer({ filters, setFilters }) {
           {businesses.isFetching && !businesses.isLoading && (
             <span className="text-xs text-slate-500">Updating…</span>
           )}
-          <button onClick={exportCsv} disabled={rows.length === 0} className="btn-ghost ml-auto">
+          <div className="ml-auto flex flex-wrap items-center gap-2">
+          {activeBatch && <BulkAudit key={activeBatch.id} batchId={activeBatch.id} />}
+          <button onClick={exportCsv} disabled={rows.length === 0} className="btn-ghost">
             ⤓ Export CSV
           </button>
+          </div>
         </div>
 
         {businesses.error ? (

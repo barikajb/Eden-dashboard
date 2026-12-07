@@ -120,4 +120,7 @@ export const api = {
   importPlace: (place) => request("/api/places/import", { method: "POST", body: place }),
   getBusiness: (placeId) => request(`/api/businesses/${encodeURIComponent(placeId)}`),
   analyzeBusiness: (placeId) => request(`/api/businesses/${encodeURIComponent(placeId)}/analyze`, { method: "POST" }),
+  analyzeBulk: (batchId, { force = false } = {}) =>
+    request(`/api/batches/${batchId}/analyze-bulk${force ? "?force=true" : ""}`, { method: "POST" }),
+  auditStatus: (batchId) => request(`/api/batches/${batchId}/audit-status`),
 };

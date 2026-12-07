@@ -3,7 +3,7 @@ import { timeAgo } from "../lib/format.js";
 import { Pill } from "./ui/Pill.jsx";
 import { useToast } from "./ui/Toast.jsx";
 
-const INDUSTRY_TONES = {
+export const INDUSTRY_TONES = {
   "Home Services": "bg-orange-500/15 text-orange-300 ring-orange-400/30",
   "Healthcare/Dental": "bg-teal-500/15 text-teal-300 ring-teal-400/30",
   "Professional Services": "bg-indigo-500/15 text-indigo-300 ring-indigo-400/30",
@@ -14,7 +14,7 @@ const INDUSTRY_TONES = {
   "Real Estate": "bg-lime-500/15 text-lime-300 ring-lime-400/30",
   Education: "bg-sky-500/15 text-sky-300 ring-sky-400/30",
 };
-const DEFAULT_TONE = "bg-slate-500/15 text-slate-300 ring-slate-400/30";
+export const DEFAULT_TONE = "bg-slate-500/15 text-slate-300 ring-slate-400/30";
 
 /** Drawer section: what to pitch this business, from the AI website audit. */
 export default function AiAudit({ placeId }) {

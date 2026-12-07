@@ -6,9 +6,11 @@ The LLM (Groq, falling back to Gemini) classifies the industry and recommends 2-
 solutions; its answer is validated before anything is saved.
 """
 
+import asyncio
 import json
 import logging
 import re
+import time
 from urllib.parse import urlparse
 
 import httpx
@@ -78,6 +80,43 @@ TEXT_LIMIT = 3000
 
 class AnalyzerError(Exception):
     """Shown to the user as-is."""
+
+
+class RateLimited(RuntimeError):
+    def __init__(self, provider: str, retry_after: float):
+        super().__init__(f"{provider} rate limit (retry after {retry_after:.0f}s)")
+        self.retry_after = retry_after
+
+
+# ---------------------------------------------------------------------------
+# free-tier friendly pacing: every LLM call (single or bulk) goes through this
+# ---------------------------------------------------------------------------
+MIN_GAP_SECONDS = 1.2  # between consecutive LLM calls
+MAX_RATE_WAIT = 60.0
+_throttle_lock = asyncio.Lock()
+_next_call_at = 0.0
+
+
+async def _throttle() -> None:
+    global _next_call_at
+    async with _throttle_lock:
+        wait = _next_call_at - time.monotonic()
+        if wait > 0:
+            await asyncio.sleep(wait)
+        _next_call_at = time.monotonic() + MIN_GAP_SECONDS
+
+
+def _pause_all(seconds: float) -> None:
+    """After a 429, hold every caller back for the time the provider asked for."""
+    global _next_call_at
+    _next_call_at = max(_next_call_at, time.monotonic() + seconds)
+
+
+def _retry_after(resp: httpx.Response) -> float:
+    try:
+        return min(MAX_RATE_WAIT, max(1.0, float(resp.headers.get("retry-after", "10"))))
+    except ValueError:
+        return 10.0
 
 
 # ---------------------------------------------------------------------------
@@ -208,9 +247,13 @@ async def _ask_groq(client: httpx.AsyncClient, user: str) -> str:
             "response_format": {"type": "json_object"},
             "temperature": 0.3,
             "max_completion_tokens": 2000,
+            # gpt-oss models reason before answering; keep it short to save free-tier tokens
+            **({"reasoning_effort": "low"} if "gpt-oss" in s.groq_model else {}),
         },
         timeout=60,
     )
+    if resp.status_code == 429:
+        raise RateLimited("Groq", _retry_after(resp))
     if resp.status_code != 200:
         raise RuntimeError(f"Groq {resp.status_code}: {resp.text[:300]}")
     return resp.json()["choices"][0]["message"]["content"] or ""
@@ -228,6 +271,8 @@ async def _ask_gemini(client: httpx.AsyncClient, user: str) -> str:
         },
         timeout=60,
     )
+    if resp.status_code == 429:
+        raise RateLimited("Gemini", _retry_after(resp))
     if resp.status_code != 200:
         raise RuntimeError(f"Gemini {resp.status_code}: {resp.text[:300]}")
     parts = resp.json()["candidates"][0]["content"]["parts"]
@@ -241,16 +286,30 @@ async def recommend(client: httpx.AsyncClient, business: dict, signals: dict) ->
         raise AnalyzerError("AI analysis isn't set up yet: an admin needs to add GROQ_API_KEY (or GEMINI_API_KEY) on the server.")
     user = _user_prompt(business, signals)
     errors = []
+    rate_limited = False
     for name, ask in providers:
-        for attempt in (1, 2):  # one retry per provider for a malformed reply
+        bad_replies = 0
+        waited_for_rate = False
+        while bad_replies < 2:  # one retry for a malformed reply
+            await _throttle()
             try:
                 return validate(_parse_json(await ask(client, user)))
+            except RateLimited as exc:
+                errors.append(str(exc))
+                rate_limited = True
+                if waited_for_rate:
+                    break  # still limited after one wait: try the next provider
+                waited_for_rate = True
+                _pause_all(exc.retry_after)  # one retry, after the provider's requested wait
             except (ValueError, KeyError, IndexError, TypeError) as exc:
                 errors.append(f"{name} reply unusable: {exc}")
+                bad_replies += 1
             except (RuntimeError, httpx.HTTPError) as exc:
                 errors.append(f"{name}: {exc}")
                 break  # API error: go to the next provider
     log.warning("AI analysis failed: %s", " | ".join(errors))
+    if rate_limited:
+        raise AnalyzerError("The AI service's free-tier limit was reached. Try again in a few minutes.")
     raise AnalyzerError("The AI service didn't return a usable answer. Try again in a minute.")
 
 

@@ -249,3 +249,22 @@ export function useAnalyzeBusiness() {
   const sync = useBusinessCacheSync();
   return useMutation({ mutationFn: api.analyzeBusiness, onSuccess: sync });
 }
+
+/** Bulk AI audit of a saved batch: polls every 3 s while a job is running. */
+export function useAuditStatus(batchId) {
+  return useQuery({
+    queryKey: ["auditStatus", batchId],
+    queryFn: () => api.auditStatus(batchId),
+    enabled: Boolean(batchId),
+    staleTime: 0,
+    refetchInterval: (query) => (query.state.data?.status === "running" ? 3000 : false),
+  });
+}
+
+export function useStartBulkAudit() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ batchId, force }) => api.analyzeBulk(batchId, { force }),
+    onSuccess: (_res, { batchId }) => qc.invalidateQueries({ queryKey: ["auditStatus", batchId] }),
+  });
+}
