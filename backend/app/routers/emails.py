@@ -45,12 +45,42 @@ def demo_link(business_name: str) -> str:
     return f"{get_settings().demo_base_url}?{urlencode({'biz': business_name})}"
 
 
-def fill_placeholders(text: str, *, name: str, address: str | None, html: bool) -> str:
+# Used when a lead hasn't had an AI audit yet (kept in step with frontend/src/lib/email.js).
+FALLBACK_SUMMARY = "We noticed a few opportunities to capture more local leads online."
+FALLBACK_SOLUTIONS = [
+    {"solution": "A fast, mobile-friendly website", "reason": "so customers can find you, see your services and call in one tap"},
+    {"solution": "An AI assistant on your site", "reason": "answers questions and captures leads around the clock"},
+    {"solution": "Online booking or ordering", "reason": "commission-free, right on your own website"},
+]
+
+
+def solutions_html(solutions: list | None) -> str:
+    items = [s for s in (solutions or []) if isinstance(s, dict) and s.get("solution")] or FALLBACK_SOLUTIONS
+    lis = "".join(
+        f"<li><strong>{escape(str(s['solution']))}</strong> — {escape(str(s.get('reason') or ''))}</li>" for s in items
+    )
+    return f"<ul>{lis}</ul>"
+
+
+def solutions_text(solutions: list | None) -> str:
+    items = [s for s in (solutions or []) if isinstance(s, dict) and s.get("solution")] or FALLBACK_SOLUTIONS
+    return ", ".join(str(s["solution"]) for s in items)
+
+
+def fill_placeholders(
+    text: str, *, name: str, address: str | None, html: bool,
+    summary: str | None = None, solutions: list | None = None,
+) -> str:
     """Fill any {{...}} the rep left in (the dashboard normally fills them before sending)."""
-    values = {"business_name": name, "city": city_from_address(address), "demo_link": demo_link(name)}
+    values = {
+        "business_name": name,
+        "city": city_from_address(address),
+        "demo_link": demo_link(name),
+        "ai_audit_summary": summary or FALLBACK_SUMMARY,
+    }
     for key, value in values.items():
         text = text.replace("{{" + key + "}}", escape(value) if html else value)
-    return text
+    return text.replace("{{recommended_solutions}}", solutions_html(solutions) if html else solutions_text(solutions))
 
 
 def _gmail_http(request: Request):
@@ -120,7 +150,8 @@ async def send_email(body: EmailSend, request: Request, user: CurrentUser = Depe
     settings = get_settings()
     pool = get_pool()
     biz = await pool.fetchrow(
-        "SELECT place_id, name, address, unsubscribed_at FROM businesses WHERE place_id = $1", body.business_id
+        "SELECT place_id, name, address, unsubscribed_at, ai_audit_summary, recommended_solutions FROM businesses WHERE place_id = $1",
+        body.business_id,
     )
     if biz is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Business not found")
@@ -134,8 +165,9 @@ async def send_email(body: EmailSend, request: Request, user: CurrentUser = Depe
     if body.template_id is not None and not await pool.fetchval("SELECT 1 FROM email_templates WHERE id = $1", body.template_id):
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "That template no longer exists.")
 
-    subject = fill_placeholders(body.subject, name=biz["name"], address=biz["address"], html=False)
-    body_html = fill_placeholders(body.body_html, name=biz["name"], address=biz["address"], html=True)
+    audit = {"summary": biz["ai_audit_summary"], "solutions": biz["recommended_solutions"]}
+    subject = fill_placeholders(body.subject, name=biz["name"], address=biz["address"], html=False, **audit)
+    body_html = fill_placeholders(body.body_html, name=biz["name"], address=biz["address"], html=True, **audit)
     client = _gmail_http(request)
     try:
         account = await gmail.Account.load()

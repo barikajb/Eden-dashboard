@@ -269,8 +269,26 @@ def _html_to_text(body_html: str) -> str:
         text = a.text(strip=True)
         if href and href != text:
             a.replace_with(f"{text} ({href})")
-    blocks = [p.text(strip=False).strip() for p in tree.css("p")] or [tree.text(separator="\n")]
-    return "\n\n".join(b for b in blocks if b)
+    # paragraphs and list items, in document order; list items become "- " bullets
+    blocks: list[str] = []
+    for node in tree.root.traverse():  # document order (css("p, li") would group by selector)
+        if node.tag not in ("p", "li"):
+            continue
+        if node.tag == "li":
+            text = " ".join(node.text(strip=False).split())
+            if not text:
+                continue
+            if blocks and blocks[-1].startswith("- "):
+                blocks[-1] += "\n- " + text  # keep one list together
+            else:
+                blocks.append("- " + text)
+        else:
+            text = node.text(strip=False).strip()
+            if text:
+                blocks.append(text)
+    if not blocks:
+        blocks = [tree.text(separator="\n")]
+    return "\n\n".join(blocks)
 
 
 def build_message(*, sender: str, to: str, subject: str, body_html: str, unsubscribe: str, mailing_address: str) -> bytes:

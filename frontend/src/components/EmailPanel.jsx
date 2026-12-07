@@ -1,5 +1,13 @@
 import { useEffect, useState } from "react";
-import { useBusinessEmails, useEmailTemplates, useGmailStatus, useSendEmail, useUpdateBusiness } from "../hooks/queries.js";
+import {
+  useAnalyzeBusiness,
+  useBusiness,
+  useBusinessEmails,
+  useEmailTemplates,
+  useGmailStatus,
+  useSendEmail,
+  useUpdateBusiness,
+} from "../hooks/queries.js";
 import { EMAIL_LOG_TONES, fillTemplate } from "../lib/email.js";
 import { formatDate, timeAgo } from "../lib/format.js";
 import { Pill } from "./ui/Pill.jsx";
@@ -16,6 +24,8 @@ export default function EmailPanel({ business }) {
   const gmail = useGmailStatus();
   const send = useSendEmail();
   const saveContact = useUpdateBusiness();
+  const audit = useBusiness(placeId); // the AI audit fills {{ai_audit_summary}} / {{recommended_solutions}}
+  const analyze = useAnalyzeBusiness();
 
   const [to, setTo] = useState("");
   const [templateId, setTemplateId] = useState("");
@@ -30,16 +40,35 @@ export default function EmailPanel({ business }) {
     setTo(savedEmail);
   }, [savedEmail]);
 
-  const vars = { businessName: business.name, city: data?.city, demoLink: data?.demo_link };
+  const varsFor = (biz) => ({
+    businessName: business.name,
+    city: data?.city,
+    demoLink: data?.demo_link,
+    aiSummary: biz?.ai_audit_summary,
+    solutions: biz?.recommended_solutions,
+  });
 
-  function pickTemplate(id) {
+  function pickTemplate(id, biz = audit.data) {
     setTemplateId(id);
-    const t = (templates.data ?? []).find((x) => String(x.id) === id);
+    const t = (templates.data ?? []).find((x) => String(x.id) === String(id));
     if (!t) return;
-    setSubject(fillTemplate(t.subject, vars));
-    setBody(fillTemplate(t.body_html, vars, { html: true }));
+    setSubject(fillTemplate(t.subject, varsFor(biz)));
+    setBody(fillTemplate(t.body_html, varsFor(biz), { html: true }));
     setPreview(true);
   }
+
+  function auditAndFill() {
+    analyze.mutate(placeId, {
+      onSuccess: (row) => {
+        if (templateId) {
+          pickTemplate(templateId, row); // refresh the draft with the new audit
+          toast.success("AI audit done — email updated");
+        } else toast.success("AI audit done — pick a template to auto-fill");
+      },
+      onError: (e) => toast.error(e.message),
+    });
+  }
+  const notAudited = audit.data && !audit.data.ai_audit_summary;
 
   const toValid = EMAIL_RE.test(to.trim());
   const connected = gmail.data?.connected;
@@ -98,6 +127,17 @@ export default function EmailPanel({ business }) {
         <div className="rounded-xl border border-amber-400/30 bg-amber-500/10 p-3 text-sm text-amber-200">
           The Eden email isn't connected, so sending is off.{" "}
           {gmail.data?.configured ? "An admin can connect it from the top bar." : "Google sign-in isn't set up on the server yet."}
+        </div>
+      )}
+
+      {notAudited && !unsubscribed && (
+        <div className="flex flex-col gap-2 rounded-xl border border-accent/30 bg-accent/[0.07] p-3 text-sm sm:flex-row sm:items-center">
+          <p className="flex-1 text-slate-200">
+            {analyze.isPending ? "Reading their website… (10–30 s)" : "Not audited yet — run AI Audit to personalize this pitch."}
+          </p>
+          <button type="button" className="btn-primary shrink-0 px-3 py-1.5 text-xs" onClick={auditAndFill} disabled={analyze.isPending}>
+            {analyze.isPending ? "Analyzing…" : "✨ Run AI Audit & Auto-Fill"}
+          </button>
         </div>
       )}
 
