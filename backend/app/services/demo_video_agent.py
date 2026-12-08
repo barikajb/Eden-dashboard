@@ -225,7 +225,7 @@ class _RateLimited(Exception):
         self.wait = wait
 
 
-async def _ask_groq(client: httpx.AsyncClient, system: str, user: str) -> str:
+async def _ask_groq(client: httpx.AsyncClient, system: str, user: str, *, json_mode: bool = True) -> str:
     model = os.environ.get("GROQ_MODEL", "openai/gpt-oss-120b")
     resp = await client.post(
         "https://api.groq.com/openai/v1/chat/completions",
@@ -233,21 +233,27 @@ async def _ask_groq(client: httpx.AsyncClient, system: str, user: str) -> str:
         json={
             "model": model,
             "messages": [{"role": "system", "content": system}, {"role": "user", "content": user}],
-            "response_format": {"type": "json_object"},
-            "temperature": 0.6,
-            "max_completion_tokens": 4000,
+            **({"response_format": {"type": "json_object"}} if json_mode else {}),
+            "temperature": 0.5,
+            "max_completion_tokens": 6000,
             **({"reasoning_effort": "low"} if "gpt-oss" in model else {}),
         },
         timeout=90,
     )
     if resp.status_code == 429:
         raise _RateLimited(float(resp.headers.get("retry-after") or 20))
+    if resp.status_code == 400 and "json_validate_failed" in resp.text:
+        # Groq's JSON mode rejected the model's output; it's often still usable, else the caller retries
+        try:
+            return resp.json()["error"].get("failed_generation") or ""
+        except ValueError:
+            return ""
     if resp.status_code != 200:
         raise RuntimeError(f"Groq {resp.status_code}: {resp.text[:200]}")
     return resp.json()["choices"][0]["message"]["content"] or ""
 
 
-async def _ask_gemini(client: httpx.AsyncClient, system: str, user: str) -> str:
+async def _ask_gemini(client: httpx.AsyncClient, system: str, user: str, *, json_mode: bool = True) -> str:
     model = os.environ.get("GEMINI_MODEL", "gemini-2.5-flash")
     resp = await client.post(
         f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent",
@@ -274,13 +280,17 @@ async def generate_content(lead: Lead) -> dict:
     errors = []
     async with httpx.AsyncClient() as client:
         for name, ask in providers:
-            for attempt in range(2):
+            waited = False
+            for attempt in range(3):
                 try:
-                    return validate_content(_parse_json(await ask(client, system, user)), lead)
+                    # strict JSON mode first; plain text (JSON parsed out of it) on the retries
+                    return validate_content(_parse_json(await ask(client, system, user, json_mode=attempt == 0)), lead)
                 except _RateLimited as exc:
                     errors.append(f"{name} rate limited")
-                    if attempt == 0:
-                        await asyncio.sleep(min(60.0, max(2.0, exc.wait)))
+                    if waited:
+                        break
+                    waited = True
+                    await asyncio.sleep(min(60.0, max(2.0, exc.wait)))
                 except (ValueError, KeyError, IndexError, TypeError) as exc:
                     errors.append(f"{name} reply unusable: {exc}")
                 except (RuntimeError, httpx.HTTPError) as exc:
