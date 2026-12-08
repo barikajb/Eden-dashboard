@@ -39,9 +39,12 @@ def city_from_address(address: str | None) -> str:
     return parts[-2] if len(parts) >= 2 else "your area"
 
 
-def demo_link(business_name: str) -> str:
+def demo_link(business_name: str, custom_url: str | None = None) -> str:
+    """The lead's own generated demo site if one was made, else the generic eden-xi.com demo page."""
     from urllib.parse import urlencode
 
+    if custom_url:
+        return custom_url
     return f"{get_settings().demo_base_url}?{urlencode({'biz': business_name})}"
 
 
@@ -70,12 +73,15 @@ def solutions_text(solutions: list | None) -> str:
 def fill_placeholders(
     text: str, *, name: str, address: str | None, html: bool,
     summary: str | None = None, solutions: list | None = None,
+    demo_site_url: str | None = None, demo_video_url: str | None = None,
 ) -> str:
     """Fill any {{...}} the rep left in (the dashboard normally fills them before sending)."""
+    site = demo_link(name, demo_site_url)
     values = {
         "business_name": name,
         "city": city_from_address(address),
-        "demo_link": demo_link(name),
+        "demo_link": site,
+        "demo_video_link": demo_video_url or site,  # no video yet: the demo page is the next best thing
         "ai_audit_summary": summary or FALLBACK_SUMMARY,
     }
     for key, value in values.items():
@@ -150,7 +156,11 @@ async def send_email(body: EmailSend, request: Request, user: CurrentUser = Depe
     settings = get_settings()
     pool = get_pool()
     biz = await pool.fetchrow(
-        "SELECT place_id, name, address, unsubscribed_at, ai_audit_summary, recommended_solutions FROM businesses WHERE place_id = $1",
+        """
+        SELECT place_id, name, address, unsubscribed_at, ai_audit_summary, recommended_solutions,
+               demo_site_url, demo_video_url
+        FROM businesses WHERE place_id = $1
+        """,
         body.business_id,
     )
     if biz is None:
@@ -165,7 +175,12 @@ async def send_email(body: EmailSend, request: Request, user: CurrentUser = Depe
     if body.template_id is not None and not await pool.fetchval("SELECT 1 FROM email_templates WHERE id = $1", body.template_id):
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "That template no longer exists.")
 
-    audit = {"summary": biz["ai_audit_summary"], "solutions": biz["recommended_solutions"]}
+    audit = {
+        "summary": biz["ai_audit_summary"],
+        "solutions": biz["recommended_solutions"],
+        "demo_site_url": biz["demo_site_url"],
+        "demo_video_url": biz["demo_video_url"],
+    }
     subject = fill_placeholders(body.subject, name=biz["name"], address=biz["address"], html=False, **audit)
     body_html = fill_placeholders(body.body_html, name=biz["name"], address=biz["address"], html=True, **audit)
     client = _gmail_http(request)
@@ -217,7 +232,8 @@ async def send_email(body: EmailSend, request: Request, user: CurrentUser = Depe
 async def business_emails(business_id: str, _: CurrentUser = Depends(get_current_user)):
     pool = get_pool()
     biz = await pool.fetchrow(
-        "SELECT place_id, name, address, contact_email, unsubscribed_at FROM businesses WHERE place_id = $1", business_id
+        "SELECT place_id, name, address, contact_email, unsubscribed_at, demo_site_url, demo_video_url FROM businesses WHERE place_id = $1",
+        business_id,
     )
     if biz is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Business not found")
@@ -226,7 +242,8 @@ async def business_emails(business_id: str, _: CurrentUser = Depends(get_current
         "contact_email": biz["contact_email"],
         "unsubscribed_at": biz["unsubscribed_at"],
         "city": city_from_address(biz["address"]),
-        "demo_link": demo_link(biz["name"]),
+        "demo_link": demo_link(biz["name"], biz["demo_site_url"]),
+        "demo_video_link": biz["demo_video_url"] or demo_link(biz["name"], biz["demo_site_url"]),
         "emails": [_log_dict(r) for r in rows],
     }
 

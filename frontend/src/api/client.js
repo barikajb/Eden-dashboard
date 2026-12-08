@@ -123,4 +123,8 @@ export const api = {
   analyzeBulk: (batchId, { force = false } = {}) =>
     request(`/api/batches/${batchId}/analyze-bulk${force ? "?force=true" : ""}`, { method: "POST" }),
   auditStatus: (batchId) => request(`/api/batches/${batchId}/audit-status`),
+
+  // demo site + walkthrough video
+  latestDemo: (businessId) => request(`/api/demos${toQuery({ business_id: businessId })}`),
+  generateDemo: (payload) => request("/api/demos/generate", { method: "POST", body: payload }),
 };

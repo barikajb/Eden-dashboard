@@ -1,0 +1,4 @@
+# Extra packages for the demo video worker (GitHub Actions only, not the Render API image).
+edge-tts>=7.0,<8.0
+mutagen>=1.47,<2.0
+boto3>=1.36,<2.0

@@ -261,6 +261,29 @@ export function useAuditStatus(batchId) {
   });
 }
 
+const DEMO_ACTIVE = ["queued", "generating_site", "recording", "rendering"];
+export const isDemoActive = (job) => Boolean(job && DEMO_ACTIVE.includes(job.status));
+
+/** Latest demo video job for a business; polls while it's being made. */
+export function useDemoJob(businessId) {
+  return useQuery({
+    queryKey: ["demoJob", businessId],
+    queryFn: () => api.latestDemo(businessId),
+    enabled: Boolean(businessId),
+    staleTime: 0,
+    refetchInterval: (query) => (isDemoActive(query.state.data) ? 4000 : false),
+  });
+}
+
+export function useGenerateDemo() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: api.generateDemo,
+    onSuccess: (job, { business_id }) => qc.setQueryData(["demoJob", business_id], job),
+    onError: (_e, { business_id }) => qc.invalidateQueries({ queryKey: ["demoJob", business_id] }),
+  });
+}
+
 export function useStartBulkAudit() {
   const qc = useQueryClient();
   return useMutation({

@@ -11,6 +11,7 @@ import {
 } from "../hooks/queries.js";
 import { displayDomain, money, OUTCOMES, outcomeTone, splitOf, STAGES, STAGE_STYLES, telHref, timeAgo, formatDateTime } from "../lib/format.js";
 import AiAudit from "./AiAudit.jsx";
+import DemoVideo from "./DemoVideo.jsx";
 import EmailPanel from "./EmailPanel.jsx";
 import Drawer from "./ui/Drawer.jsx";
 import { Pill, StagePill } from "./ui/Pill.jsx";
@@ -46,6 +47,7 @@ export default function BusinessDrawer({ business, deal: dealProp, onClose }) {
           {/* call -> log it: the call log sits right under the Call button, deal details below */}
           <ContactSection b={business} />
           <AiAudit placeId={placeId} />
+          <DemoVideo key={placeId} business={business} />
           <OutreachTabs key={placeId} business={business} />
           <Meetings placeId={placeId} />
           <DealSection placeId={placeId} deal={deal} loading={!dealProp && lookup.isLoading} />

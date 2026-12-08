@@ -28,3 +28,8 @@ services:
         value: "1"
       - key: DEEP_AUDIT
         value: "false"
+      # demo videos (GitHub Actions worker)
+      - key: GITHUB_TOKEN
+        sync: false
+      - key: DEMO_WORKER_SECRET
+        sync: false

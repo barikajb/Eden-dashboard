@@ -1,6 +1,8 @@
 /**
- * Email template helpers. Placeholders: {{business_name}}, {{city}}, {{demo_link}},
+ * Email template helpers. Placeholders: {{business_name}}, {{city}}, {{demo_link}}, {{demo_video_link}},
  * {{ai_audit_summary}} and {{recommended_solutions}} (from the AI website audit).
+ * {{demo_link}} is the lead's own generated demo site once one exists; {{demo_video_link}} its video page
+ * (or the demo link if there's no video yet).
  * The fallbacks match FALLBACK_* in backend/app/routers/emails.py.
  */
 
@@ -28,15 +30,16 @@ export function solutionsHtml(list) {
 }
 
 /** Fill a template's placeholders. `html` escapes the values for the email body. */
-export function fillTemplate(text, { businessName, city, demoLink, aiSummary, solutions }, { html = false } = {}) {
+export function fillTemplate(text, { businessName, city, demoLink, demoVideoLink, aiSummary, solutions }, { html = false } = {}) {
   const values = {
     business_name: businessName,
     city: city || "your area",
     demo_link: demoLink,
+    demo_video_link: demoVideoLink || demoLink,
     ai_audit_summary: aiSummary || FALLBACK_SUMMARY,
   };
   return String(text ?? "").replace(
-    /\{\{\s*(business_name|city|demo_link|ai_audit_summary|recommended_solutions)\s*\}\}/g,
+    /\{\{\s*(business_name|city|demo_link|demo_video_link|ai_audit_summary|recommended_solutions)\s*\}\}/g,
     (_, key) => {
       if (key === "recommended_solutions") {
         return html ? solutionsHtml(solutions) : usableSolutions(solutions).map((s) => s.solution).join(", ");

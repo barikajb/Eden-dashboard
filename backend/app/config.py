@@ -56,6 +56,15 @@ class Settings(BaseSettings):
     gemini_api_key: str = ""
     gemini_model: str = "gemini-2.5-flash"
 
+    # demo site + walkthrough videos, made by a GitHub Actions worker (.github/workflows/demo-video.yml).
+    # GITHUB_TOKEN: fine-grained token for the repo with "Actions: read and write".
+    github_token: str = ""
+    github_repo: str = "barikajb/Eden-dashboard"
+    demo_workflow: str = "demo-video.yml"
+    demo_workflow_ref: str = "main"
+    # shared secret the worker sends back (X-Worker-Secret); same value as the GitHub secret
+    demo_worker_secret: str = ""
+
     @property
     def jwt_signing_key(self) -> str:
         if self.jwt_secret:

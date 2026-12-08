@@ -44,6 +44,7 @@ export default function EmailPanel({ business }) {
     businessName: business.name,
     city: data?.city,
     demoLink: data?.demo_link,
+    demoVideoLink: data?.demo_video_link,
     aiSummary: biz?.ai_audit_summary,
     solutions: biz?.recommended_solutions,
   });

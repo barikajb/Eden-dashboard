@@ -1,0 +1,55 @@
+# Builds personalized demo sites + narrated walkthrough videos queued from the dashboard.
+# Started by the API (workflow_dispatch) whenever a rep clicks "Make Demo Video"; each run drains the queue.
+# The repo is public, so these logs are public: the worker prints job ids only.
+name: Demo video
+
+on:
+  workflow_dispatch:
+
+# one video at a time; a newer pending run replaces an older pending one, which is fine
+# because whichever run starts processes every queued job
+concurrency:
+  group: demo-video
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  render:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: |
+            backend/requirements.txt
+            backend/requirements-demo.txt
+
+      - name: Install Python packages
+        run: pip install -r requirements.txt -r requirements-demo.txt
+
+      - name: Install Chromium and FFmpeg
+        run: |
+          python -m playwright install --with-deps chromium
+          command -v ffmpeg || (sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg)
+
+      - name: Make demo videos
+        run: python -m app.demo_worker
+        env:
+          API_BASE_URL: ${{ secrets.API_BASE_URL }}
+          DEMO_WORKER_SECRET: ${{ secrets.DEMO_WORKER_SECRET }}
+          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+          R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          R2_BUCKET: ${{ secrets.R2_BUCKET }}
+          R2_PUBLIC_URL: ${{ secrets.R2_PUBLIC_URL }}
+          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
