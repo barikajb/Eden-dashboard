@@ -284,6 +284,42 @@ export function useGenerateDemo() {
   });
 }
 
+/** Editable content + rendered page of a finished demo (the editor loads it fresh each time). */
+export function useDemoContent(jobId, { enabled = true } = {}) {
+  return useQuery({
+    queryKey: ["demoContent", jobId],
+    queryFn: () => api.demoContent(jobId),
+    enabled: Boolean(jobId) && enabled,
+    staleTime: 0,
+    gcTime: 0,
+  });
+}
+
+export function usePreviewDemo() {
+  return useMutation({ mutationFn: ({ jobId, content }) => api.previewDemo(jobId, content) });
+}
+
+export function useAiEditDemo() {
+  return useMutation({ mutationFn: ({ jobId, instruction, content }) => api.aiEditDemo(jobId, { instruction, content }) });
+}
+
+export function usePublishDemo(businessId) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ jobId, content }) => api.publishDemo(jobId, content),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["demoJob", businessId] }),
+  });
+}
+
+export function useRerecordDemo(businessId) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (jobId) => api.rerecordDemo(jobId),
+    onSuccess: (job) => qc.setQueryData(["demoJob", businessId], job),
+    onError: () => qc.invalidateQueries({ queryKey: ["demoJob", businessId] }),
+  });
+}
+
 export function useStartBulkAudit() {
   const qc = useQueryClient();
   return useMutation({

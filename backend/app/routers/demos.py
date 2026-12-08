@@ -9,9 +9,15 @@ instance has 512 MB. The workflow's concurrency group runs one video at a time; 
   GET  /api/demos?business_id=...   latest job for a business (the drawer)
   POST /api/demo-worker/claim       worker: take the oldest queued job      (X-Worker-Secret)
   POST /api/demo-worker/jobs/{id}   worker: report progress / result        (X-Worker-Secret)
+  GET  /api/demos/{id}/content      editable content + rendered page
+  POST /api/demos/{id}/preview      render a draft (no save)
+  PUT  /api/demos/{id}/content      save + publish the page to R2 right away
+  POST /api/demos/{id}/ai-edit      Claude applies a plain-English change -> draft
+  POST /api/demos/{id}/rerecord     new video of the edited demo, same links
 """
 
 import hmac
+import json
 import logging
 import re
 import secrets
@@ -29,6 +35,8 @@ from pydantic import BaseModel, Field
 from ..auth import CurrentUser, get_current_user
 from ..config import get_settings
 from ..db import get_pool
+from ..services import demo_editor, r2
+from ..services.demo_video_agent import Lead, render_site, validate_content
 from .emails import city_from_address
 
 log = logging.getLogger("demos")
@@ -42,7 +50,8 @@ _last_dispatch = 0.0
 
 JOB_COLUMNS = """
     j.id AS job_id, j.business_id, j.slug, j.highlights, j.status, j.error,
-    j.demo_url, j.video_url, j.watch_url, j.poster_url, j.created_at, j.started_at, j.updated_at, j.finished_at
+    j.demo_url, j.video_url, j.watch_url, j.poster_url, j.created_at, j.started_at, j.updated_at, j.finished_at,
+    j.kind, j.edited_at, (j.content IS NOT NULL) AS editable
 """
 
 
@@ -58,6 +67,7 @@ class WorkerReport(BaseModel):
     video_url: str | None = Field(default=None, max_length=500)
     watch_url: str | None = Field(default=None, max_length=500)
     poster_url: str | None = Field(default=None, max_length=500)
+    content: dict | None = None  # the demo's content, saved so reps can edit it
 
 
 def _job(row) -> dict:
@@ -200,44 +210,52 @@ def require_worker(x_worker_secret: str = Header(default="")) -> None:
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Bad worker secret")
 
 
+async def lead_for(conn, business_id: str, highlights: list[str]) -> dict:
+    """What the demo template knows about the business (sent to the worker, used to render edits)."""
+    biz = await conn.fetchrow(
+        """
+        SELECT name, address, phone_number, industry, google_type, industry_category,
+               rating::float8 AS rating, review_count
+        FROM businesses WHERE place_id = $1
+        """,
+        business_id,
+    )
+    booking_url = f"{get_settings().frontend_base}/book?{urlencode({'biz': biz['name']})}"
+    return {
+        "business_name": biz["name"],
+        "city": city_from_address(biz["address"]).replace("your area", ""),
+        "address": biz["address"] or "",
+        "phone": biz["phone_number"] or "",
+        "industry": biz["google_type"] or biz["industry"] or "",
+        "category": biz["industry_category"] or "",
+        "rating": biz["rating"],
+        "review_count": biz["review_count"],
+        "highlights": list(highlights or []),
+        "booking_url": booking_url if booking_url.startswith("https://") else "",
+    }
+
+
 @router.post("/api/demo-worker/claim", dependencies=[Depends(require_worker)])
 async def claim():
-    row = await get_pool().fetchrow(
+    pool = get_pool()
+    row = await pool.fetchrow(
         """
         UPDATE demo_jobs SET status = 'generating_site', started_at = now(), updated_at = now()
         WHERE id = (
             SELECT id FROM demo_jobs WHERE status = 'queued' ORDER BY created_at
             FOR UPDATE SKIP LOCKED LIMIT 1
         )
-        RETURNING id, slug, highlights, business_id
+        RETURNING id, slug, highlights, business_id, kind, content
         """
     )
     if row is None:
         return Response(status_code=status.HTTP_204_NO_CONTENT)
-    biz = await get_pool().fetchrow(
-        """
-        SELECT name, address, phone_number, industry, google_type, industry_category,
-               rating::float8 AS rating, review_count
-        FROM businesses WHERE place_id = $1
-        """,
-        row["business_id"],
-    )
-    booking_url = f"{get_settings().frontend_base}/book?{urlencode({'biz': biz['name']})}"
     return {
         "job_id": str(row["id"]),
         "slug": row["slug"],
-        "lead": {
-            "business_name": biz["name"],
-            "city": city_from_address(biz["address"]).replace("your area", ""),
-            "address": biz["address"] or "",
-            "phone": biz["phone_number"] or "",
-            "industry": biz["google_type"] or biz["industry"] or "",
-            "category": biz["industry_category"] or "",
-            "rating": biz["rating"],
-            "review_count": biz["review_count"],
-            "highlights": list(row["highlights"] or []),
-            "booking_url": booking_url if booking_url.startswith("https://") else "",
-        },
+        "kind": row["kind"],
+        "content": row["content"] if row["kind"] == "rerecord" else None,
+        "lead": await lead_for(pool, row["business_id"], row["highlights"]),
     }
 
 
@@ -248,14 +266,16 @@ async def report(job_id: UUID, body: WorkerReport):
         urls = [body.demo_url, body.video_url, body.watch_url, body.poster_url]
         if not all(u and u.startswith("https://") for u in urls):
             raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "A completed job needs four https URLs")
+        if body.content is not None and len(json.dumps(body.content)) > MAX_CONTENT_BYTES:
+            raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "Content too large")
         async with pool.acquire() as conn, conn.transaction():
             business_id = await conn.fetchval(
                 """
                 UPDATE demo_jobs SET status = 'completed', error = NULL, demo_url = $2, video_url = $3, watch_url = $4,
-                       poster_url = $5, finished_at = now(), updated_at = now()
+                       poster_url = $5, content = COALESCE($7::jsonb, content), finished_at = now(), updated_at = now()
                 WHERE id = $1 AND status = ANY($6::text[]) RETURNING business_id
                 """,
-                job_id, *urls, list(ACTIVE),
+                job_id, *urls, list(ACTIVE), body.content,
             )
             if business_id is None:
                 raise HTTPException(status.HTTP_409_CONFLICT, "Job isn't running")
@@ -277,3 +297,138 @@ async def report(job_id: UUID, body: WorkerReport):
     if updated is None:
         raise HTTPException(status.HTTP_409_CONFLICT, "Job isn't running")
     return {"ok": True}
+
+
+# ---------------------------------------------------------------------------
+# editing: form + Claude, publish, re-record
+# ---------------------------------------------------------------------------
+MAX_CONTENT_BYTES = 60_000
+
+
+class ContentBody(BaseModel):
+    content: dict
+
+
+class AiEditBody(BaseModel):
+    instruction: str = Field(min_length=3, max_length=2000)
+    content: dict | None = None  # the unsaved draft on screen; defaults to the published content
+
+
+async def _editable(job_id: UUID) -> dict:
+    """The job must be the business's latest finished demo, with saved content, and no video in progress."""
+    pool = get_pool()
+    job = await pool.fetchrow(
+        "SELECT id, business_id, slug, status, content, highlights, edited_at, demo_url FROM demo_jobs WHERE id = $1", job_id
+    )
+    if job is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Demo not found")
+    if job["status"] != "completed" or job["content"] is None:
+        raise HTTPException(status.HTTP_409_CONFLICT, "This demo can't be edited (it was made before editing existed, or it didn't finish). Make a new version.")
+    newer = await pool.fetchval(
+        """
+        SELECT 1 FROM demo_jobs WHERE business_id = $1 AND id <> $2
+          AND (status = ANY($3::text[]) OR (status = 'completed' AND finished_at > (SELECT finished_at FROM demo_jobs WHERE id = $2)))
+        """,
+        job["business_id"], job_id, list(ACTIVE),
+    )
+    if newer:
+        raise HTTPException(status.HTTP_409_CONFLICT, "A newer version of this demo exists or is being made. Reopen the drawer to edit the latest one.")
+    return dict(job)
+
+
+def _validated(content: dict, lead: Lead) -> dict:
+    if len(json.dumps(content)) > MAX_CONTENT_BYTES:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "That demo is too large")
+    try:
+        return validate_content(content, lead)
+    except ValueError as exc:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, str(exc)) from exc
+
+
+async def _lead(job: dict) -> Lead:
+    return Lead.from_dict(await lead_for(get_pool(), job["business_id"], job["highlights"]))
+
+
+@router.get("/api/demos/{job_id}/content")
+async def get_content(job_id: UUID, _: CurrentUser = Depends(get_current_user)):
+    job = await _editable(job_id)
+    lead = await _lead(job)
+    content = _validated(job["content"], lead)
+    return {"content": content, "html": render_site(lead, content), "demo_url": job["demo_url"], "edited_at": job["edited_at"]}
+
+
+@router.post("/api/demos/{job_id}/preview")
+async def preview(job_id: UUID, body: ContentBody, _: CurrentUser = Depends(get_current_user)):
+    """Render a draft without saving it (live preview while editing the form)."""
+    job = await _editable(job_id)
+    lead = await _lead(job)
+    content = _validated(body.content, lead)
+    return {"content": content, "html": render_site(lead, content)}
+
+
+@router.put("/api/demos/{job_id}/content")
+async def publish_content(job_id: UUID, body: ContentBody, request: Request, _: CurrentUser = Depends(get_current_user)):
+    """Save the edited content and publish the page to the demo's public URL right away."""
+    job = await _editable(job_id)
+    lead = await _lead(job)
+    content = _validated(body.content, lead)
+    page = render_site(lead, content)
+    try:
+        await r2.put_object(request.app.state.http, f"d/{job['slug']}", page.encode(), content_type="text/html; charset=utf-8")
+    except r2.R2NotConfigured as exc:
+        raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, f"Can't publish edits: {exc}.") from exc
+    except (RuntimeError, httpx.HTTPError) as exc:
+        log.warning("publishing demo %s failed: %s", job_id, exc)
+        raise HTTPException(status.HTTP_502_BAD_GATEWAY, "Couldn't upload the edited page. Try again.") from exc
+    edited_at = await get_pool().fetchval(
+        "UPDATE demo_jobs SET content = $2, highlights = $3, edited_at = now(), updated_at = now() WHERE id = $1 RETURNING edited_at",
+        job_id, content, content["features"],
+    )
+    return {"content": content, "html": page, "edited_at": edited_at}
+
+
+@router.post("/api/demos/{job_id}/ai-edit")
+async def ai_edit(job_id: UUID, body: AiEditBody, _: CurrentUser = Depends(get_current_user)):
+    """Claude applies a plain-English change. Returns a draft: nothing is saved until the rep publishes it."""
+    job = await _editable(job_id)
+    lead = await _lead(job)
+    current = _validated(body.content if body.content is not None else job["content"], lead)
+    try:
+        raw, summary = await demo_editor.edit_with_claude(lead, current, body.instruction.strip())
+    except demo_editor.EditorError as exc:
+        raise HTTPException(status.HTTP_502_BAD_GATEWAY, str(exc)) from exc
+    try:
+        content = validate_content(raw, lead)
+    except ValueError as exc:
+        raise HTTPException(status.HTTP_502_BAD_GATEWAY, f"Claude's edit wasn't usable ({exc}). Try rewording it.") from exc
+    return {"content": content, "html": render_site(lead, content), "summary": summary}
+
+
+@router.post("/api/demos/{job_id}/rerecord")
+async def rerecord(job_id: UUID, request: Request, user: CurrentUser = Depends(get_current_user)):
+    """Record a new walkthrough of the edited demo, under the same links."""
+    if not is_configured():
+        raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, "Demo videos aren't set up on the server yet.")
+    job = await _editable(job_id)
+    pool = get_pool()
+    try:
+        row = await pool.fetchrow(
+            f"""
+            INSERT INTO demo_jobs AS j (business_id, slug, highlights, requested_by, kind, content)
+            VALUES ($1, $2, $3, $4, 'rerecord', $5)
+            RETURNING {JOB_COLUMNS}
+            """,
+            job["business_id"], job["slug"], job["content"].get("features") or job["highlights"], user.id, job["content"],
+        )
+    except asyncpg.UniqueViolationError as exc:
+        raise HTTPException(status.HTTP_409_CONFLICT, "A video is already being made for this business.") from exc
+    try:
+        await dispatch_workflow(request.app.state.http)
+    except (HTTPException, httpx.HTTPError) as exc:
+        detail = exc.detail if isinstance(exc, HTTPException) else "Couldn't reach GitHub to start the video worker."
+        await pool.execute(
+            "UPDATE demo_jobs SET status = 'failed', error = $2, finished_at = now(), updated_at = now() WHERE id = $1",
+            row["job_id"], detail,
+        )
+        raise HTTPException(status.HTTP_502_BAD_GATEWAY, detail) from exc
+    return _job(row)

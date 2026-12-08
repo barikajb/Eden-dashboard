@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { isDemoActive, useBusiness, useDemoJob, useGenerateDemo } from "../hooks/queries.js";
+import { isDemoActive, useBusiness, useDemoJob, useGenerateDemo, useRerecordDemo } from "../hooks/queries.js";
 import { timeAgo } from "../lib/format.js";
+import DemoEditor from "./DemoEditor.jsx";
 import { useToast } from "./ui/Toast.jsx";
 
 const FEATURES = [
@@ -36,6 +37,8 @@ export default function DemoVideo({ business }) {
   const active = isDemoActive(j);
 
   const [picking, setPicking] = useState(false);
+  const [editing, setEditing] = useState(false);
+  const rerecord = useRerecordDemo(placeId);
   const [features, setFeatures] = useState(null); // null until the rep touches the checkboxes
   const chosen = features ?? defaultFeatures(biz.data ?? business);
 
@@ -82,6 +85,14 @@ export default function DemoVideo({ business }) {
   }
 
   const done = j?.status === "completed";
+  const outdated = done && Boolean(j.edited_at); // edits published after this video was recorded
+
+  function reRecord() {
+    rerecord.mutate(j.job_id, {
+      onSuccess: () => toast.success("Re-recording the video with your edits — about 2–3 minutes"),
+      onError: (e) => toast.error(e.message),
+    });
+  }
   const showPicker = picking || (!active && !done);
 
   return (
@@ -101,12 +112,27 @@ export default function DemoVideo({ business }) {
         <div className="card space-y-3 p-3">
           <video
             className="aspect-video w-full rounded-lg bg-black"
-            src={j.video_url}
+            src={`${j.video_url}?v=${encodeURIComponent(j.finished_at ?? "")}`}
             poster={j.poster_url}
             controls
             playsInline
             preload="none"
           />
+          {outdated && (
+            <p className="rounded-lg border border-amber-400/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-200">
+              The demo site has edits the video doesn't show yet. Re-record to update it.
+            </p>
+          )}
+          {j.editable && (
+            <div className="grid grid-cols-2 gap-2">
+              <button className="btn-ghost py-2 text-sm" onClick={() => setEditing(true)}>
+                ✏️ Edit demo
+              </button>
+              <button className={`${outdated ? "btn-primary" : "btn-ghost"} py-2 text-sm`} onClick={reRecord} disabled={rerecord.isPending}>
+                {rerecord.isPending ? "Starting…" : "🎬 Re-record video"}
+              </button>
+            </div>
+          )}
           <div className="grid grid-cols-2 gap-2">
             <button className="btn-primary py-2 text-sm" onClick={() => copy(j.watch_url, "Video link")}>
               🔗 Copy video link
@@ -127,6 +153,8 @@ export default function DemoVideo({ business }) {
         </div>
       ) : null}
 
+      {editing && done && <DemoEditor job={j} business={business} onClose={() => setEditing(false)} />}
+
       {showPicker && (
         <div className="card space-y-3 p-4">
           {j?.status === "failed" && !picking && (
@@ -135,7 +163,7 @@ export default function DemoVideo({ business }) {
             </p>
           )}
           <p className="text-sm text-slate-400">
-            Builds a demo website for {business.name} and records a ~1-minute narrated walkthrough you can email them.
+            Builds a demo website for {business.name} and records a ~40-second walkthrough video (with background music) you can email them.
           </p>
           <fieldset className="flex flex-wrap gap-2">
             <legend className="sr-only">Features to show</legend>

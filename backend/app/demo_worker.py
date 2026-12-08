@@ -1,7 +1,9 @@
 """Demo video worker: run by .github/workflows/demo-video.yml (python -m app.demo_worker).
 
 Claims queued demo jobs from the API one at a time, builds each demo site + walkthrough video
-(services/demo_video_agent.py), uploads them to Cloudflare R2 and reports the public URLs back.
+(services/demo_video_agent.py), uploads them to Cloudflare R2 and reports the public URLs and the
+demo's content back. A 're-record' job carries the edited content and skips the AI writing.
+Background music: whatever track is uploaded to the bucket at assets/music.mp3 (none -> silent).
 Exits when the queue is empty. The repo is public, so this logs job ids only, never lead details.
 
 Env (GitHub secrets):
@@ -106,13 +108,19 @@ class R2:
             "poster_url": f"{self.public}/{k['poster']}",
         }
 
+    @property
+    def music_url(self) -> str:
+        return f"{self.public}/assets/music.mp3"
+
     async def upload(self, path: Path, key: str, content_type: str) -> None:
+        # pages change when a rep edits the demo, so they're only cached briefly
+        cache = "public, max-age=60"  # re-records and edits overwrite the same keys
         await asyncio.to_thread(
             self.s3.upload_file,
             str(path),
             self.bucket,
             key,
-            ExtraArgs={"ContentType": content_type, "CacheControl": "public, max-age=300"},
+            ExtraArgs={"ContentType": content_type, "CacheControl": cache},
         )
 
 
@@ -126,7 +134,10 @@ async def process(api: Api, r2: R2, job: dict, root: Path) -> None:
 
     try:
         out = await asyncio.wait_for(
-            generate_demo_and_video(job_id, job["lead"], slug=slug, public_urls=urls, root=root, on_status=on_status),
+            generate_demo_and_video(
+                job_id, job["lead"], slug=slug, public_urls=urls, root=root, on_status=on_status,
+                content=job.get("content"), music_url=r2.music_url,
+            ),
             timeout=JOB_TIMEOUT,
         )
         keys = r2.keys(slug)
@@ -134,7 +145,7 @@ async def process(api: Api, r2: R2, job: dict, root: Path) -> None:
         await r2.upload(out.poster, keys["poster"], "image/jpeg")
         await r2.upload(out.site_html, keys["demo"], "text/html; charset=utf-8")
         await r2.upload(out.watch_html, keys["watch"], "text/html; charset=utf-8")
-        await api.report(job_id, status="completed", **urls)
+        await api.report(job_id, status="completed", content=out.content, **urls)
         log.info("job %s: completed", job_id)
     except asyncio.TimeoutError:
         await api.report(job_id, status="failed", error="Timed out while making the video. Try again.")
