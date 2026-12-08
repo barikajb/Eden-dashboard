@@ -15,6 +15,7 @@ Env (GitHub secrets):
 import asyncio
 import logging
 import os
+import re
 import sys
 import tempfile
 from pathlib import Path
@@ -34,6 +35,14 @@ def _env(name: str) -> str:
     if not value:
         raise SystemExit(f"Missing environment variable {name}")
     return value
+
+
+def _account_id() -> str:
+    """R2_ACCOUNT_ID may be the bare 32-hex id or a pasted endpoint URL (https://<id>.r2.cloudflarestorage.com/...)."""
+    match = re.search(r"[0-9a-fA-F]{32}", _env("R2_ACCOUNT_ID"))
+    if not match:
+        raise SystemExit("R2_ACCOUNT_ID doesn't contain a 32-character Cloudflare account ID")
+    return match.group(0).lower()
 
 
 class Api:
@@ -77,7 +86,7 @@ class R2:
         self.public = _env("R2_PUBLIC_URL").rstrip("/")
         self.s3 = boto3.client(
             "s3",
-            endpoint_url=f"https://{_env('R2_ACCOUNT_ID')}.r2.cloudflarestorage.com",
+            endpoint_url=f"https://{_account_id()}.r2.cloudflarestorage.com",
             aws_access_key_id=_env("R2_ACCESS_KEY_ID"),
             aws_secret_access_key=_env("R2_SECRET_ACCESS_KEY"),
             region_name="auto",
