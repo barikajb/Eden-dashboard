@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { useAiEditDemo, useDemoContent, usePreviewDemo, usePublishDemo } from "../hooks/queries.js";
+import { useDemoContent, usePreviewDemo, usePublishDemo } from "../hooks/queries.js";
 import { useToast } from "./ui/Toast.jsx";
 
 const FEATURES = [
@@ -13,32 +13,21 @@ const FONTS = [
   { id: "classic", label: "Classic (elegant serif)" },
   { id: "rounded", label: "Rounded (friendly)" },
 ];
-const EXAMPLES = [
-  "Make it navy blue with a classic font",
-  "Add a Gluten-free tab with 3 pizzas",
-  "Shorter, punchier headline about fast delivery",
-  "Remove the chat assistant",
-];
-
 /**
- * Full-screen editor for a finished demo: a "Tell Claude what to change" box and a form, both editing
- * one draft with a live preview. Nothing goes live until "Save & publish".
+ * Full-screen editor for a finished demo: a form with a live preview.
+ * Nothing goes live until "Save & publish".
  */
 export default function DemoEditor({ job, business, onClose }) {
   const toast = useToast();
   const loaded = useDemoContent(job.job_id);
   const preview = usePreviewDemo();
-  const aiEdit = useAiEditDemo();
   const publish = usePublishDemo(business.place_id);
 
   const [draft, setDraft] = useState(null);
   const [html, setHtml] = useState("");
   const [dirty, setDirty] = useState(false);
-  const [tab, setTab] = useState("claude");
   const [pane, setPane] = useState("edit"); // phones: edit | preview
   const [device, setDevice] = useState("desktop");
-  const [instruction, setInstruction] = useState("");
-  const [history, setHistory] = useState([]);
 
   // load the published content once
   useEffect(() => {
@@ -62,24 +51,6 @@ export default function DemoEditor({ job, business, onClose }) {
     }, 700);
   }
   useEffect(() => () => clearTimeout(timer.current), []);
-
-  function askClaude(text = instruction) {
-    if (text.trim().length < 3) return;
-    aiEdit.mutate(
-      { jobId: job.job_id, instruction: text.trim(), content: draft },
-      {
-        onSuccess: (r) => {
-          setDraft(r.content);
-          setHtml(r.html);
-          setDirty(true);
-          setHistory((h) => [{ request: text.trim(), summary: r.summary }, ...h]);
-          setInstruction("");
-          setPane("preview");
-        },
-        onError: (e) => toast.error(e.message),
-      },
-    );
-  }
 
   function save() {
     publish.mutate(
@@ -107,7 +78,7 @@ export default function DemoEditor({ job, business, onClose }) {
     return () => window.removeEventListener("keydown", onKey);
   });
 
-  const busy = aiEdit.isPending || publish.isPending;
+  const busy = publish.isPending;
 
   return createPortal(
     <div className="fixed inset-0 z-[60] flex flex-col bg-ink-950" role="dialog" aria-modal="true" aria-label={`Edit demo for ${business.name}`}>
@@ -137,36 +108,10 @@ export default function DemoEditor({ job, business, onClose }) {
         </div>
       ) : (
         <div className="flex min-h-0 flex-1">
-          {/* left: Claude + form */}
+          {/* left: form */}
           <aside className={`${pane === "edit" ? "flex" : "hidden"} w-full flex-col border-line lg:flex lg:w-[440px] lg:border-r`}>
-            <div className="flex gap-1 border-b border-line p-2" role="tablist">
-              {[
-                ["claude", "✨ Ask Claude"],
-                ["form", "✏️ Edit fields"],
-              ].map(([id, label]) => (
-                <button
-                  key={id}
-                  role="tab"
-                  aria-selected={tab === id}
-                  onClick={() => setTab(id)}
-                  className={`flex-1 rounded-lg px-3 py-1.5 text-sm font-medium ${tab === id ? "bg-accent/15 text-white ring-1 ring-inset ring-accent/40" : "text-slate-400 hover:text-white"}`}
-                >
-                  {label}
-                </button>
-              ))}
-            </div>
             <div className="min-h-0 flex-1 overflow-y-auto p-4">
-              {tab === "claude" ? (
-                <ClaudePanel
-                  instruction={instruction}
-                  setInstruction={setInstruction}
-                  onAsk={askClaude}
-                  pending={aiEdit.isPending}
-                  history={history}
-                />
-              ) : (
-                <ContentForm draft={draft} onChange={change} />
-              )}
+              <ContentForm draft={draft} onChange={change} />
             </div>
           </aside>
 
@@ -174,7 +119,7 @@ export default function DemoEditor({ job, business, onClose }) {
           <section className={`${pane === "preview" ? "flex" : "hidden"} min-w-0 flex-1 flex-col bg-ink-900/60 lg:flex`}>
             <div className="flex items-center justify-between gap-2 px-4 py-2 text-xs text-slate-400">
               <span>
-                Preview {preview.isPending && "· updating…"} {aiEdit.isPending && "· Claude is editing…"}
+                Preview {preview.isPending && "· updating…"}
               </span>
               <div className="hidden gap-1 sm:flex">
                 {["desktop", "phone"].map((d) => (
@@ -197,65 +142,6 @@ export default function DemoEditor({ job, business, onClose }) {
       )}
     </div>,
     document.body,
-  );
-}
-
-function ClaudePanel({ instruction, setInstruction, onAsk, pending, history }) {
-  return (
-    <div className="space-y-4">
-      <div className="space-y-2">
-        <label htmlFor="claude-request" className="label">
-          Tell Claude what to change
-        </label>
-        <textarea
-          id="claude-request"
-          className="input min-h-[110px] w-full"
-          placeholder="e.g. Make it navy blue, add a catering tab, and change the button to “Order for pickup”"
-          value={instruction}
-          maxLength={2000}
-          onChange={(e) => setInstruction(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) onAsk();
-          }}
-          disabled={pending}
-        />
-        <button className="btn-primary w-full py-2.5" onClick={() => onAsk()} disabled={pending || instruction.trim().length < 3}>
-          {pending ? (
-            <span className="inline-flex items-center gap-2">
-              <span className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-white border-t-transparent" />
-              Claude is editing… (10–30s)
-            </span>
-          ) : (
-            "✨ Apply with Claude"
-          )}
-        </button>
-        <p className="text-[11px] text-slate-500">Changes show in the preview first. Nothing goes live until you click Save &amp; publish.</p>
-      </div>
-
-      {!history.length && (
-        <div className="space-y-2">
-          <p className="text-xs text-slate-500">Try:</p>
-          <div className="flex flex-wrap gap-2">
-            {EXAMPLES.map((ex) => (
-              <button key={ex} className="rounded-full border border-line px-3 py-1 text-xs text-slate-300 hover:border-accent/50 hover:text-white" onClick={() => setInstruction(ex)} disabled={pending}>
-                {ex}
-              </button>
-            ))}
-          </div>
-        </div>
-      )}
-
-      {history.length > 0 && (
-        <ol className="space-y-2">
-          {history.map((h, i) => (
-            <li key={i} className="rounded-xl border border-line bg-ink-900/60 p-3 text-sm">
-              <p className="text-slate-400">“{h.request}”</p>
-              <p className="mt-1 text-slate-200">{h.summary}</p>
-            </li>
-          ))}
-        </ol>
-      )}
-    </div>
   );
 }
 

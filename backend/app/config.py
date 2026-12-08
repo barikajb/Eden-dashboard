@@ -70,9 +70,6 @@ class Settings(BaseSettings):
     r2_secret_access_key: str = ""
     r2_bucket: str = "eden-demos"
     r2_public_url: str = "https://demos.eden-xi.com"
-    # Claude edits demos from a plain-English request ("make it navy, add a gluten-free tab")
-    anthropic_api_key: str = ""
-    claude_model: str = "claude-opus-5-5"
 
     @property
     def jwt_signing_key(self) -> str:

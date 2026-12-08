@@ -299,10 +299,6 @@ export function usePreviewDemo() {
   return useMutation({ mutationFn: ({ jobId, content }) => api.previewDemo(jobId, content) });
 }
 
-export function useAiEditDemo() {
-  return useMutation({ mutationFn: ({ jobId, instruction, content }) => api.aiEditDemo(jobId, { instruction, content }) });
-}
-
 export function usePublishDemo(businessId) {
   const qc = useQueryClient();
   return useMutation({

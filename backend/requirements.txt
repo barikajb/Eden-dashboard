@@ -12,5 +12,3 @@ bcrypt>=4.2,<6.0
 tzdata>=2024.1
 # Gmail outreach: encrypt stored OAuth tokens
 cryptography>=43
-# Demo editor: Claude edits demo content
-anthropic>=2.18,<3.0

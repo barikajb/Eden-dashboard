@@ -195,7 +195,7 @@ MAX_CATEGORIES, MAX_ITEMS = 4, 6
 def validate_content(raw: dict, lead: Lead) -> dict:
     """Bound every field; fill gaps with safe defaults; raise ValueError if it's unusable.
 
-    Used for the LLM's first draft, for edits from the dashboard form and for Claude's edits,
+    Used for the LLM's first draft and for edits from the dashboard form,
     so anything that reaches render_site has been through here.
     """
     if not isinstance(raw, dict):

@@ -130,6 +130,5 @@ export const api = {
   demoContent: (jobId) => request(`/api/demos/${jobId}/content`),
   previewDemo: (jobId, content) => request(`/api/demos/${jobId}/preview`, { method: "POST", body: { content } }),
   publishDemo: (jobId, content) => request(`/api/demos/${jobId}/content`, { method: "PUT", body: { content } }),
-  aiEditDemo: (jobId, payload) => request(`/api/demos/${jobId}/ai-edit`, { method: "POST", body: payload }),
   rerecordDemo: (jobId) => request(`/api/demos/${jobId}/rerecord`, { method: "POST" }),
 };

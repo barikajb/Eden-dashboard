@@ -12,7 +12,6 @@ instance has 512 MB. The workflow's concurrency group runs one video at a time; 
   GET  /api/demos/{id}/content      editable content + rendered page
   POST /api/demos/{id}/preview      render a draft (no save)
   PUT  /api/demos/{id}/content      save + publish the page to R2 right away
-  POST /api/demos/{id}/ai-edit      Claude applies a plain-English change -> draft
   POST /api/demos/{id}/rerecord     new video of the edited demo, same links
 """
 
@@ -35,7 +34,7 @@ from pydantic import BaseModel, Field
 from ..auth import CurrentUser, get_current_user
 from ..config import get_settings
 from ..db import get_pool
-from ..services import demo_editor, r2
+from ..services import r2
 from ..services.demo_video_agent import Lead, render_site, validate_content
 from .emails import city_from_address
 
@@ -300,18 +299,13 @@ async def report(job_id: UUID, body: WorkerReport):
 
 
 # ---------------------------------------------------------------------------
-# editing: form + Claude, publish, re-record
+# editing: form, publish, re-record
 # ---------------------------------------------------------------------------
 MAX_CONTENT_BYTES = 60_000
 
 
 class ContentBody(BaseModel):
     content: dict
-
-
-class AiEditBody(BaseModel):
-    instruction: str = Field(min_length=3, max_length=2000)
-    content: dict | None = None  # the unsaved draft on screen; defaults to the published content
 
 
 async def _editable(job_id: UUID) -> dict:
@@ -385,23 +379,6 @@ async def publish_content(job_id: UUID, body: ContentBody, request: Request, _: 
         job_id, content, content["features"],
     )
     return {"content": content, "html": page, "edited_at": edited_at}
-
-
-@router.post("/api/demos/{job_id}/ai-edit")
-async def ai_edit(job_id: UUID, body: AiEditBody, _: CurrentUser = Depends(get_current_user)):
-    """Claude applies a plain-English change. Returns a draft: nothing is saved until the rep publishes it."""
-    job = await _editable(job_id)
-    lead = await _lead(job)
-    current = _validated(body.content if body.content is not None else job["content"], lead)
-    try:
-        raw, summary = await demo_editor.edit_with_claude(lead, current, body.instruction.strip())
-    except demo_editor.EditorError as exc:
-        raise HTTPException(status.HTTP_502_BAD_GATEWAY, str(exc)) from exc
-    try:
-        content = validate_content(raw, lead)
-    except ValueError as exc:
-        raise HTTPException(status.HTTP_502_BAD_GATEWAY, f"Claude's edit wasn't usable ({exc}). Try rewording it.") from exc
-    return {"content": content, "html": render_site(lead, content), "summary": summary}
 
 
 @router.post("/api/demos/{job_id}/rerecord")
