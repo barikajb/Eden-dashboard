@@ -1,5 +1,5 @@
 import { useAnalyzeBusiness, useBusiness } from "../hooks/queries.js";
-import { timeAgo } from "../lib/format.js";
+import { auditChecks, timeAgo } from "../lib/format.js";
 import { Pill } from "./ui/Pill.jsx";
 import { useToast } from "./ui/Toast.jsx";
 
@@ -15,6 +15,44 @@ export const INDUSTRY_TONES = {
   Education: "bg-sky-500/15 text-sky-300 ring-sky-400/30",
 };
 export const DEFAULT_TONE = "bg-slate-500/15 text-slate-300 ring-slate-400/30";
+
+/** Drawer section: the website audit's checklist for this business's industry (free, runs for every lead). */
+export function WebsiteChecks({ placeId }) {
+  const b = useBusiness(placeId).data;
+  if (!b || !b.website_url || b.audit_status !== "completed") return null;
+  const checks = auditChecks(b);
+  const rows = [
+    ...(checks ?? []).map((c) => ({ key: c.key, label: c.label, ok: c.present, detail: c.provider })),
+    { key: "ssl", label: "Secure (HTTPS)", ok: b.has_ssl },
+    { key: "mobile", label: "Mobile-friendly", ok: b.is_mobile_friendly },
+  ].filter((r) => r.ok !== null && r.ok !== undefined);
+  const industry = b.industry_category || b.audit_industry;
+
+  return (
+    <section className="space-y-3">
+      <div className="flex items-center justify-between gap-2">
+        <h3 className="label">Website check</h3>
+        {industry && industry !== "Other" && (
+          <Pill className={INDUSTRY_TONES[industry] ?? DEFAULT_TONE}>{industry}</Pill>
+        )}
+      </div>
+      <ul className="card divide-y divide-line/60 p-0">
+        {rows.map((r) => (
+          <li key={r.key} className="flex items-center justify-between gap-3 px-4 py-2 text-sm">
+            <span className="flex items-center gap-2">
+              <span aria-hidden className={r.ok ? "text-emerald-400" : "text-rose-400"}>{r.ok ? "✓" : "✕"}</span>
+              <span className={r.ok ? "text-slate-300" : "text-white"}>{r.label}</span>
+            </span>
+            <span className="truncate text-xs text-slate-500">{r.ok ? r.detail || "" : "Missing: pitch it"}</span>
+          </li>
+        ))}
+      </ul>
+      {b.audit_checks == null && (
+        <p className="text-[11px] text-slate-500">Industry-specific checks are being added to older leads; this updates on its own.</p>
+      )}
+    </section>
+  );
+}
 
 /** Drawer section: what to pitch this business, from the AI website audit. */
 export default function AiAudit({ placeId }) {

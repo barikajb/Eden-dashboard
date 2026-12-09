@@ -14,7 +14,7 @@ COLUMNS = """
     b.chatbot_vendor, b.ordering_provider, b.audit_status, b.audit_error, b.last_audited_at,
     b.call_status, b.caller_notes, b.contact_email, b.unsubscribed_at, b.created_at, b.updated_at,
     b.google_type, b.industry_category, b.ai_audit_summary, b.recommended_solutions, b.audit_updated_at,
-    b.demo_site_url, b.demo_video_url
+    b.demo_site_url, b.demo_video_url, b.audit_industry, b.audit_checks, b.large_business_reason
 """
 
 # 'replied' if any outreach email got a reply, 'emailed' if any was sent, else 'not_emailed'
@@ -50,9 +50,10 @@ async def list_businesses(
     max_reviews: int | None = Query(default=None, ge=0),
     call_status: CallStatus | None = None,
     email_status: EmailStatus | None = None,
+    missing: str | None = Query(default=None, pattern=r"^[a-z_]{1,40}$"),  # an audit check key, e.g. 'booking'
     limit: int = Query(default=2000, ge=1, le=5000),
 ):
-    where: list[str] = []
+    where: list[str] = ["b.is_large_business IS NOT TRUE"]  # chains and big businesses are never leads
     params: list = []
 
     def add(clause: str, value) -> None:
@@ -84,6 +85,9 @@ async def list_businesses(
         add("b.review_count <= {}", max_reviews)
     if call_status:
         add("b.call_status = {}", call_status)
+    if missing:
+        # industry-specific audit: the site lacks this feature (e.g. booking for a dentist)
+        add("b.audit_checks @> {}::jsonb", [{"key": missing, "present": False}])
     if email_status:
         where.append(EMAIL_STATUS_SQL + " = '" + email_status + "'")  # Literal-validated, safe to inline
 
@@ -94,7 +98,7 @@ async def list_businesses(
         FROM businesses b
         LEFT JOIN deals od
                ON od.business_id = b.place_id AND od.stage IN ('Cold', 'Demo Sent', 'Meeting Booked')
-        {"WHERE " + " AND ".join(where) if where else ""}
+        WHERE {" AND ".join(where)}
         ORDER BY b.review_count DESC, b.name
         LIMIT ${len(params)}
     """
@@ -106,8 +110,8 @@ async def list_businesses(
 async def facets():
     """Distinct zip codes and industries, for the filter dropdowns."""
     pool = get_pool()
-    zips = await pool.fetch("SELECT DISTINCT zip_code FROM businesses WHERE zip_code IS NOT NULL ORDER BY 1")
-    industries = await pool.fetch("SELECT DISTINCT industry FROM businesses WHERE industry IS NOT NULL ORDER BY 1")
+    zips = await pool.fetch("SELECT DISTINCT zip_code FROM businesses WHERE zip_code IS NOT NULL AND is_large_business IS NOT TRUE ORDER BY 1")
+    industries = await pool.fetch("SELECT DISTINCT industry FROM businesses WHERE industry IS NOT NULL AND is_large_business IS NOT TRUE ORDER BY 1")
     return {"zip_codes": [r[0] for r in zips], "industries": [r[0] for r in industries]}
 
 

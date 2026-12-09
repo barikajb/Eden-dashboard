@@ -64,9 +64,10 @@ class AuditResult:
     is_mobile_friendly: bool
     has_ai_chatbot: bool
     chatbot_vendor: str | None
-    has_online_ordering: bool
+    has_online_ordering: bool | None  # None: not relevant to this industry
     ordering_provider: str | None
     contact_email: str | None = None
+    checks: list[dict] | None = None  # industry-specific checks (industry.run_checks + chatbot)
 
 
 def _match_signatures(haystack: str, signatures: list[tuple[str, list[str]]]) -> str | None:

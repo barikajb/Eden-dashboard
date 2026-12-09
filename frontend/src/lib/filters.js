@@ -5,7 +5,7 @@ export const EMPTY_FILTERS = {
   hasPhone: false,
   noWebsite: false,
   noChatbot: false,
-  noOrdering: false,
+  missing: "", // an audit check key, e.g. "booking"
   noSsl: false,
   notMobile: false,
   minReviews: "",
@@ -23,7 +23,8 @@ export function toParams(f) {
     has_phone: f.hasPhone ? true : undefined,
     has_website: f.noWebsite ? false : undefined,
     has_ai_chatbot: f.noChatbot ? false : undefined,
-    has_online_ordering: f.noOrdering ? false : undefined,
+    // saved searches from before the "Missing" dropdown may still carry noOrdering
+    missing: f.missing || (f.noOrdering ? "ordering" : undefined),
     has_ssl: f.noSsl ? false : undefined,
     is_mobile_friendly: f.notMobile ? false : undefined,
     min_reviews: f.minReviews === "" ? undefined : f.minReviews,

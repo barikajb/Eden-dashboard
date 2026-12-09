@@ -69,6 +69,7 @@ async def import_place(body: PlaceImport, request: Request, _: CurrentUser = Dep
         body.review_count,
         settings.cache_ttl_days,
         body.google_type,
+        None,  # Google primaryType: not looked up; a hand-picked business is kept even if it's a chain
     )
     request.app.state.auditor.wake()
     row = await pool.fetchrow(f"SELECT {COLUMNS} FROM businesses b WHERE b.place_id = $1", body.place_id)
@@ -98,7 +99,9 @@ async def analyze_one(app, business_id: str) -> dict:
                 _audit_page(url, client, app.state.auditor.browser, settings.audit_http_timeout_seconds, settings.deep_audit),
                 timeout=SITE_TIMEOUT_SECONDS,
             )
-            signals = analyzer.extract_signals(html, final_url, ssl_ok=result.has_ssl, mobile=result.is_mobile_friendly)
+            signals = await asyncio.to_thread(  # CPU-heavy parsing off the event loop
+                analyzer.extract_signals, html, final_url, ssl_ok=result.has_ssl, mobile=result.is_mobile_friendly
+            )
             try:  # same pass picks up a contact email for outreach
                 email = await find_contact_email(html, final_url, client, settings.audit_http_timeout_seconds)
             except Exception as exc:  # noqa: BLE001
@@ -113,7 +116,10 @@ async def analyze_one(app, business_id: str) -> dict:
         UPDATE businesses b SET industry_category = $2, ai_audit_summary = $3,
                                 recommended_solutions = $4::jsonb, audit_updated_at = now(),
                                 contact_email = COALESCE(b.contact_email, $5),
-                                email_scanned_at = CASE WHEN $6 THEN now() ELSE b.email_scanned_at END
+                                email_scanned_at = CASE WHEN $6 THEN now() ELSE b.email_scanned_at END,
+                                -- the AI saw the site and named a different industry: redo the checks for it
+                                audit_checks = CASE WHEN b.audit_industry IS DISTINCT FROM $2::varchar
+                                                    THEN NULL ELSE b.audit_checks END
         WHERE b.place_id = $1
         RETURNING {COLUMNS}
         """,
@@ -157,7 +163,7 @@ async def _unaudited_count(batch_id: UUID) -> int:
     return await get_pool().fetchval(
         """
         SELECT count(*) FROM batch_businesses bb JOIN businesses b ON b.place_id = bb.place_id
-        WHERE bb.batch_id = $1 AND b.ai_audit_summary IS NULL
+        WHERE bb.batch_id = $1 AND b.ai_audit_summary IS NULL AND b.is_large_business IS NOT TRUE
         """,
         batch_id,
     )
@@ -234,7 +240,7 @@ async def analyze_bulk(
     rows = await pool.fetch(
         """
         SELECT b.place_id FROM batch_businesses bb JOIN businesses b ON b.place_id = bb.place_id
-        WHERE bb.batch_id = $1 AND ($2 OR b.ai_audit_summary IS NULL)
+        WHERE bb.batch_id = $1 AND ($2 OR b.ai_audit_summary IS NULL) AND b.is_large_business IS NOT TRUE
         ORDER BY b.review_count DESC, b.name
         """,
         batch_id,

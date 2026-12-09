@@ -26,19 +26,70 @@ export function formatDate(iso) {
   return new Date(iso).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" });
 }
 
-/** Pitch hooks: the services this business is missing. */
+// Leads audited before industry checks existed: only show "No online ordering" where ordering matters.
+const FOOD_RE = /restaurant|pizz|caf[eé]|coffee|bakery|\bbar\b|pub\b|grill|diner|food|deli\b|bistro|catering|taco|sushi|burger|wings|bbq|barbecue|dessert|ice cream|donut|juice|smoothie/i;
+const isFoodBusiness = (b) =>
+  (b.audit_industry || b.industry_category)
+    ? (b.audit_industry || b.industry_category) === "Restaurant/Hospitality"
+    : FOOD_RE.test(`${b.google_type ?? ""} ${b.industry ?? ""}`);
+
+/** The industry-specific checks from the website audit, or null for leads audited before they existed. */
+export function auditChecks(b) {
+  return Array.isArray(b.audit_checks) && b.audit_checks.length ? b.audit_checks : null;
+}
+
+/** Pitch hooks: the services this business is missing, picked for its industry. */
 export function pitchHooks(b) {
   if (!b.has_website) return [{ key: "no_site", label: "No website", tone: "red" }];
   if (b.audit_status === "pending") return [{ key: "pending", label: "Auditing…", tone: "gray" }];
   if (b.audit_status === "failed") return [{ key: "down", label: "Site unreachable", tone: "red" }];
 
   const hooks = [];
-  if (b.has_ai_chatbot === false) hooks.push({ key: "chat", label: "No chatbot", tone: "amber" });
-  if (b.has_online_ordering === false) hooks.push({ key: "order", label: "No online ordering", tone: "amber" });
+  const checks = auditChecks(b);
+  if (checks) {
+    for (const c of checks) if (!c.present) hooks.push({ key: c.key, label: c.missing_label, tone: "amber" });
+  } else {
+    if (b.has_ai_chatbot === false) hooks.push({ key: "chat", label: "No chatbot", tone: "amber" });
+    if (b.has_online_ordering === false && isFoodBusiness(b)) hooks.push({ key: "order", label: "No online ordering", tone: "amber" });
+  }
   if (b.has_ssl === false) hooks.push({ key: "ssl", label: "No SSL", tone: "red" });
   if (b.is_mobile_friendly === false) hooks.push({ key: "mobile", label: "Not mobile-friendly", tone: "red" });
   return hooks;
 }
+
+// generic detections ("Booking button") aren't worth a "Uses …" badge; named vendors (Zocdoc, Toast) are
+const GENERIC_PROVIDERS = new Set([
+  "Order Online button", "Booking button", "Reservations link", "Book Now button", "Patient forms page", "Quote form",
+  "Quote button", "Schedule button", "Contact form", "Shopping cart", "Listings search", "Inventory pages",
+  "Enroll button", "Chat widget",
+]);
+
+/** Named tools the business already uses (pitch context), e.g. ["Zocdoc", "Podium"]. */
+export function toolsInUse(b) {
+  const checks = auditChecks(b);
+  const names = checks
+    ? checks.filter((c) => c.present && c.provider).map((c) => c.provider)
+    : [b.chatbot_vendor, b.ordering_provider].filter(Boolean);
+  return [...new Set(names.filter((n) => !GENERIC_PROVIDERS.has(n)))];
+}
+
+/** Features to search for when they're missing ("missing" filter): [check key, label]. */
+export const MISSING_FEATURES = [
+  ["booking", "Online booking"],
+  ["ordering", "Online ordering (food)"],
+  ["reservations", "Online reservations"],
+  ["patient_forms", "Online patient forms"],
+  ["quote_form", "Quote request form"],
+  ["scheduling", "Online scheduling"],
+  ["contact_form", "Contact form"],
+  ["online_store", "Online store"],
+  ["property_search", "Property search"],
+  ["lead_capture", "Lead capture form"],
+  ["inventory", "Online inventory"],
+  ["enrollment", "Online enrollment"],
+  ["room_booking", "Direct room booking"],
+  ["chatbot", "Chatbot"],
+];
 
 // ---------------------------------------------------------------------------
 // CRM

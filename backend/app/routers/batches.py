@@ -8,6 +8,7 @@ from ..config import get_settings
 from ..db import get_pool
 from ..models import PullRequest
 from ..services.cache import find_recent_batch
+from ..services.chains import domain_counts, large_business_reason
 from ..services.places import PlacesError, extract_zip, search_operational_places
 
 router = APIRouter(prefix="/api/batches", tags=["batches"])
@@ -16,7 +17,8 @@ UPSERT_BUSINESS_SQL = """
 INSERT INTO businesses (
     place_id, name, business_status, address, zip_code, industry,
     phone_number, website_url, rating, review_count,
-    audit_status, has_ai_chatbot, has_online_ordering, has_ssl, is_mobile_friendly, google_type
+    audit_status, has_ai_chatbot, has_online_ordering, has_ssl, is_mobile_friendly, google_type,
+    google_primary_type, is_large_business
 )
 VALUES (
     $1, $2, 'OPERATIONAL', $3, $4, $5, $6, $7::text, $8::float8, $9::int,
@@ -25,10 +27,13 @@ VALUES (
     CASE WHEN $7::text IS NULL THEN false END,
     CASE WHEN $7::text IS NULL THEN false END,
     CASE WHEN $7::text IS NULL THEN false END,
-    $11::text
+    $11::text, $12::text, false
 )
 ON CONFLICT (place_id) DO UPDATE SET
     google_type  = COALESCE(EXCLUDED.google_type, businesses.google_type),
+    google_primary_type = COALESCE(EXCLUDED.google_primary_type, businesses.google_primary_type),
+    is_large_business = false,
+    large_business_reason = NULL,
     name         = EXCLUDED.name,
     address      = EXCLUDED.address,
     zip_code     = COALESCE(EXCLUDED.zip_code, businesses.zip_code),
@@ -95,6 +100,22 @@ async def pull_businesses(body: PullRequest, request: Request):
     except PlacesError as exc:
         raise HTTPException(status_code=502, detail=str(exc)) from exc
 
+    # Small businesses only: drop chains, franchises and big organizations before they're saved.
+    # A chain shows up as one website shared by many places, here or in leads saved earlier.
+    pulled_ids = {p.place_id for p in places}
+    saved_urls = await pool.fetch("SELECT place_id, website_url FROM businesses WHERE website_url IS NOT NULL")
+    counts = domain_counts(
+        [p.website_url for p in places] + [r["website_url"] for r in saved_urls if r["place_id"] not in pulled_ids]
+    )
+    small = [
+        p for p in places
+        if large_business_reason(
+            website_url=p.website_url, primary_type=p.primary_type, review_count=p.review_count, counts=counts
+        ) is None
+    ]
+    skipped_large = len(places) - len(small)
+    places = small
+
     async with pool.acquire() as conn:
         async with conn.transaction():
             batch = await conn.fetchrow(
@@ -113,7 +134,7 @@ async def pull_businesses(body: PullRequest, request: Request):
                     UPSERT_BUSINESS_SQL,
                     [
                         (p.place_id, p.name, p.address, p.zip_code, body.industry, p.phone_number,
-                         p.website_url, p.rating, p.review_count, settings.cache_ttl_days, p.google_type)
+                         p.website_url, p.rating, p.review_count, settings.cache_ttl_days, p.google_type, p.primary_type)
                         for p in places
                     ],
                 )
@@ -123,7 +144,13 @@ async def pull_businesses(body: PullRequest, request: Request):
                 )
 
     request.app.state.auditor.wake()
-    return {"cached": False, "batch_id": str(batch["id"]), "batch": _batch_dict(batch), "api_calls": pages}
+    return {
+        "cached": False,
+        "batch_id": str(batch["id"]),
+        "batch": _batch_dict(batch),
+        "api_calls": pages,
+        "skipped_large": skipped_large,
+    }
 
 
 @router.get("")
@@ -134,6 +161,7 @@ async def list_batches():
                count(bb.place_id) AS business_count
         FROM search_batches b
         LEFT JOIN batch_businesses bb ON bb.batch_id = b.id
+            AND EXISTS (SELECT 1 FROM businesses x WHERE x.place_id = bb.place_id AND x.is_large_business IS NOT TRUE)
         GROUP BY b.id
         ORDER BY b.created_at DESC
         """
@@ -152,7 +180,7 @@ async def batch_progress(batch_id: UUID):
         SELECT b.audit_status, count(*) AS n
         FROM batch_businesses bb
         JOIN businesses b ON b.place_id = bb.place_id
-        WHERE bb.batch_id = $1
+        WHERE bb.batch_id = $1 AND b.is_large_business IS NOT TRUE
         GROUP BY b.audit_status
         """,
         batch_id,

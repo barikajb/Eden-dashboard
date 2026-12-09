@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useFacets } from "../hooks/queries.js";
-import { CALL_STATUSES } from "../lib/format.js";
+import { CALL_STATUSES, MISSING_FEATURES } from "../lib/format.js";
 import { EMAIL_STATUSES } from "../lib/email.js";
 import { EMPTY_FILTERS } from "../lib/filters.js";
 
@@ -8,7 +8,6 @@ const TOGGLES = [
   ["hasPhone", "Has Phone"],
   ["noWebsite", "No Website"],
   ["noChatbot", "No AI Chatbot"],
-  ["noOrdering", "No Online Ordering"],
   ["noSsl", "No SSL"],
   ["notMobile", "Not Mobile-Friendly"],
 ];
@@ -54,6 +53,19 @@ export default function FilterBar({ filters, setFilters }) {
           <option value="">Any industry</option>
           {facets.data?.industries.map((i) => (
             <option key={i} value={i}>{i}</option>
+          ))}
+        </select>
+
+        <select
+          className={input}
+          value={filters.missing}
+          onChange={(e) => set("missing", e.target.value)}
+          aria-label="Missing feature"
+          title="Leads whose website audit found this feature missing (checked only where their industry needs it)"
+        >
+          <option value="">Missing feature: any</option>
+          {MISSING_FEATURES.map(([key, label]) => (
+            <option key={key} value={key}>No {label.charAt(0).toLowerCase() + label.slice(1)}</option>
           ))}
         </select>
 

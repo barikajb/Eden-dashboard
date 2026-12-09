@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { useCreateDeal, useUpdateBusiness } from "../hooks/queries.js";
-import { CALL_STATUSES, displayDomain, pitchHooks, telHref } from "../lib/format.js";
+import { CALL_STATUSES, displayDomain, pitchHooks, telHref, toolsInUse } from "../lib/format.js";
 import { DEFAULT_TONE, INDUSTRY_TONES } from "./AiAudit.jsx";
 import { Pill, StagePill } from "./ui/Pill.jsx";
 import { useToast } from "./ui/Toast.jsx";
@@ -20,7 +20,7 @@ const STATUS_TONES = {
 
 function Badges({ b }) {
   const hooks = pitchHooks(b);
-  const using = [b.chatbot_vendor, b.ordering_provider].filter(Boolean);
+  const using = toolsInUse(b);
   return (
     <div className="flex flex-wrap gap-1">
       {hooks.map((h) => (
@@ -40,12 +40,14 @@ function Badges({ b }) {
 
 /** AI-detected industry + scraped contact email (shown once a lead has them). */
 function LeadMeta({ b }) {
-  if (!b.industry_category && !b.contact_email) return null;
+  // AI audit's answer, else the website audit's ("Other" says nothing, so it's left off)
+  const industry = b.industry_category || (b.audit_industry !== "Other" ? b.audit_industry : null);
+  if (!industry && !b.contact_email) return null;
   return (
     <div className="mt-1 flex flex-wrap items-center gap-1.5 text-xs">
-      {b.industry_category && (
-        <Pill className={INDUSTRY_TONES[b.industry_category] ?? DEFAULT_TONE} title={b.ai_audit_summary || undefined}>
-          {b.industry_category}
+      {industry && (
+        <Pill className={INDUSTRY_TONES[industry] ?? DEFAULT_TONE} title={b.ai_audit_summary || undefined}>
+          {industry}
         </Pill>
       )}
       {b.contact_email && (

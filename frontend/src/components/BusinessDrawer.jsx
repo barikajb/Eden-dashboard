@@ -10,7 +10,7 @@ import {
   useUsers,
 } from "../hooks/queries.js";
 import { displayDomain, money, OUTCOMES, outcomeTone, splitOf, STAGES, STAGE_STYLES, telHref, timeAgo, formatDateTime } from "../lib/format.js";
-import AiAudit from "./AiAudit.jsx";
+import AiAudit, { WebsiteChecks } from "./AiAudit.jsx";
 import DemoVideo from "./DemoVideo.jsx";
 import EmailPanel from "./EmailPanel.jsx";
 import Drawer from "./ui/Drawer.jsx";
@@ -46,6 +46,7 @@ export default function BusinessDrawer({ business, deal: dealProp, onClose }) {
         <>
           {/* call -> log it: the call log sits right under the Call button, deal details below */}
           <ContactSection b={business} />
+          <WebsiteChecks placeId={placeId} />
           <AiAudit placeId={placeId} />
           <DemoVideo key={placeId} business={business} />
           <OutreachTabs key={placeId} business={business} />

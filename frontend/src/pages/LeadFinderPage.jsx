@@ -25,7 +25,7 @@ export default function LeadFinderPage() {
     <>
       <PageHeader
         title="Lead Finder"
-        description="Local businesses missing a website, chatbot or online ordering — ready to call."
+        description="Small local businesses missing a website or the tools their industry needs — ready to call."
         actions={
           tabs.length > 1 && (
             <div className="flex gap-1 rounded-xl border border-line bg-ink-900/70 p-1" role="tablist">

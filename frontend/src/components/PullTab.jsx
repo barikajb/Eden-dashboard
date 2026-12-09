@@ -148,8 +148,13 @@ export default function PullTab({ onOpenBatch }) {
       {result && (
         <div className="card space-y-3 p-5">
           <p className="text-sm text-slate-300">
-            Found <strong>{result.batch.total_operational_found}</strong> operational businesses using{" "}
+            Found <strong>{result.batch.total_operational_found}</strong> small businesses using{" "}
             {result.api_calls} API {result.api_calls === 1 ? "call" : "calls"}.
+            {result.skipped_large > 0 && (
+              <span className="text-slate-500">
+                {" "}Skipped {result.skipped_large} {result.skipped_large === 1 ? "chain or big business" : "chains and big businesses"}.
+              </span>
+            )}
           </p>
           <AuditProgress batchId={result.batch_id} onOpen={onOpenBatch} />
         </div>

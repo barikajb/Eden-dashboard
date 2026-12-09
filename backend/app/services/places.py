@@ -9,7 +9,7 @@ SEARCH_URL = "https://places.googleapis.com/v1/places:searchText"
 FIELD_MASK = (
     "places.id,places.displayName,places.formattedAddress,places.businessStatus,"
     "places.nationalPhoneNumber,places.websiteUri,places.rating,places.userRatingCount,"
-    "places.primaryTypeDisplayName,nextPageToken"
+    "places.primaryTypeDisplayName,places.primaryType,nextPageToken"
 )
 
 _ZIP_AFTER_STATE = re.compile(r"\b[A-Z]{2}\s+(\d{5})(?:-\d{4})?\b")
@@ -31,6 +31,7 @@ class Place:
     rating: float | None
     review_count: int
     google_type: str | None = None  # primaryTypeDisplayName, e.g. "Dentist"
+    primary_type: str | None = None  # primaryType, e.g. "dentist", "department_store"
 
 
 def extract_zip(text: str | None) -> str | None:
@@ -98,6 +99,7 @@ async def search_operational_places(
                 rating=raw.get("rating"),
                 review_count=int(raw.get("userRatingCount") or 0),
                 google_type=_clean((raw.get("primaryTypeDisplayName") or {}).get("text")),
+                primary_type=_clean(raw.get("primaryType")),
             )
 
         page_token = data.get("nextPageToken")
