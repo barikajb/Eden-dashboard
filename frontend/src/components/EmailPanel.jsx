@@ -115,7 +115,6 @@ export default function EmailPanel({ business }) {
   if (info.isLoading) return <p className="text-sm text-slate-500">Loading…</p>;
   if (info.error) return <p className="text-sm text-rose-300">{info.error.message}</p>;
 
-  const history = data.emails;
 
   return (
     <div className="space-y-5">
@@ -127,7 +126,7 @@ export default function EmailPanel({ business }) {
       {!connected && !unsubscribed && (
         <div className="rounded-xl border border-amber-400/30 bg-amber-500/10 p-3 text-sm text-amber-200">
           The Eden email isn't connected, so sending is off.{" "}
-          {gmail.data?.configured ? "An admin can connect it from the top bar." : "Google sign-in isn't set up on the server yet."}
+          {gmail.data?.configured ? "An admin can connect it in Settings → Email." : "Google sign-in isn't set up on the server yet."}
         </div>
       )}
 
@@ -222,27 +221,37 @@ export default function EmailPanel({ business }) {
         </button>
       </form>
 
-      <section className="space-y-2">
-        <h3 className="label">Email history{history.length ? ` (${history.length})` : ""}</h3>
-        {history.length === 0 && <p className="text-sm text-slate-500">No emails sent yet.</p>}
-        <ol className="space-y-2">
-          {history.map((m) => (
-            <li key={m.id} className="rounded-xl border border-line bg-ink-900/60 p-3 text-sm">
-              <div className="flex items-center gap-2">
-                <span className="min-w-0 flex-1 truncate font-medium text-white" title={m.subject}>{m.subject}</span>
-                <Pill className={EMAIL_LOG_TONES[m.status] ?? EMAIL_LOG_TONES.sent}>{m.status}</Pill>
-              </div>
-              <p className="mt-1 text-xs text-slate-500">
-                <span title={new Date(m.sent_at).toLocaleString()}>{formatDate(m.sent_at)}</span>
-                {" · to "}
-                {m.recipient_email}
-                {m.sent_by_name && ` · by ${m.sent_by_name}`}
-                {m.replied_at && <span className="text-emerald-300"> · replied {timeAgo(m.replied_at)}</span>}
-              </p>
-            </li>
-          ))}
-        </ol>
-      </section>
+      <EmailHistory placeId={placeId} />
     </div>
+  );
+}
+
+/** Emails sent to this business, newest first (also shown on the drawer's Activity tab). */
+export function EmailHistory({ placeId }) {
+  const info = useBusinessEmails(placeId);
+  const history = info.data?.emails ?? [];
+  return (
+    <section className="space-y-2">
+      <h3 className="label">Email history{history.length ? ` (${history.length})` : ""}</h3>
+      {info.isLoading && <p className="text-sm text-slate-500">Loading…</p>}
+      {!info.isLoading && history.length === 0 && <p className="text-sm text-slate-500">No emails sent yet.</p>}
+      <ol className="space-y-2">
+        {history.map((m) => (
+          <li key={m.id} className="rounded-xl border border-line bg-ink-900/60 p-3 text-sm">
+            <div className="flex items-center gap-2">
+              <span className="min-w-0 flex-1 truncate font-medium text-white" title={m.subject}>{m.subject}</span>
+              <Pill className={EMAIL_LOG_TONES[m.status] ?? EMAIL_LOG_TONES.sent}>{m.status}</Pill>
+            </div>
+            <p className="mt-1 text-xs text-slate-500">
+              <span title={new Date(m.sent_at).toLocaleString()}>{formatDate(m.sent_at)}</span>
+              {" · to "}
+              {m.recipient_email}
+              {m.sent_by_name && ` · by ${m.sent_by_name}`}
+              {m.replied_at && <span className="text-emerald-300"> · replied {timeAgo(m.replied_at)}</span>}
+            </p>
+          </li>
+        ))}
+      </ol>
+    </section>
   );
 }

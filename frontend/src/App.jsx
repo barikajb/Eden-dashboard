@@ -5,10 +5,13 @@ import LoginScreen from "./components/LoginScreen.jsx";
 import Logo from "./components/ui/Logo.jsx";
 import BookPage from "./pages/BookPage.jsx";
 import BookingLinkPage from "./pages/BookingLinkPage.jsx";
+import EmailSettingsPage from "./pages/EmailSettingsPage.jsx";
+import SettingsLayout from "./pages/SettingsLayout.jsx";
 import CommissionsPage from "./pages/CommissionsPage.jsx";
 import LeadFinderPage from "./pages/LeadFinderPage.jsx";
 import PipelinePage from "./pages/PipelinePage.jsx";
 import TeamPage from "./pages/TeamPage.jsx";
+import TodayPage from "./pages/TodayPage.jsx";
 
 function RequireAuth({ children }) {
   const { user, status } = useAuth();
@@ -43,11 +46,20 @@ export default function App() {
           </AuthProvider>
         }
       >
-        <Route index element={<LeadFinderPage />} />
+        <Route index element={<TodayPage />} />
+        <Route path="leads" element={<LeadFinderPage />} />
         <Route path="pipeline" element={<PipelinePage />} />
-        <Route path="commissions" element={<CommissionsPage />} />
-        <Route path="booking-link" element={<BookingLinkPage />} />
-        <Route path="team" element={<AdminOnly><TeamPage /></AdminOnly>} />
+        <Route path="results" element={<CommissionsPage />} />
+        <Route path="settings" element={<SettingsLayout />}>
+          <Route index element={<Navigate to="booking" replace />} />
+          <Route path="booking" element={<BookingLinkPage />} />
+          <Route path="email" element={<EmailSettingsPage />} />
+          <Route path="team" element={<AdminOnly><TeamPage /></AdminOnly>} />
+        </Route>
+        {/* old addresses, so bookmarks keep working */}
+        <Route path="commissions" element={<Navigate to="/results" replace />} />
+        <Route path="booking-link" element={<Navigate to="/settings/booking" replace />} />
+        <Route path="team" element={<Navigate to="/settings/team" replace />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Route>
     </Routes>

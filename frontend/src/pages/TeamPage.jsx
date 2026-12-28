@@ -1,6 +1,5 @@
 import { useState } from "react";
 import { useAuth } from "../auth/AuthContext.jsx";
-import PageHeader from "../components/PageHeader.jsx";
 import { Pill } from "../components/ui/Pill.jsx";
 import { useToast } from "../components/ui/Toast.jsx";
 import { useCreateUser, useUpdateUser, useUsers } from "../hooks/queries.js";
@@ -42,7 +41,7 @@ export default function TeamPage() {
 
   return (
     <>
-      <PageHeader title="Team" description="Reps see and edit only their own deals, call logs and commissions. Admins see everything." />
+      <p className="mb-4 text-sm text-slate-400">Reps see and edit only their own deals, call logs and commissions. Admins see everything.</p>
 
       <div className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_360px]">
         <div className="card overflow-x-auto">

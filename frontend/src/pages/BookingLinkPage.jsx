@@ -1,4 +1,3 @@
-import PageHeader from "../components/PageHeader.jsx";
 import { useToast } from "../components/ui/Toast.jsx";
 import { CAL_LINK, CAL_URL } from "../lib/booking.js";
 
@@ -17,7 +16,7 @@ export default function BookingLinkPage() {
 
   return (
     <>
-      <PageHeader title="Public Booking Link" description="Send prospects this link so they can book a 15-minute walkthrough themselves." />
+      <p className="mb-4 text-sm text-slate-400">Send prospects this link so they can book a 15-minute walkthrough themselves.</p>
 
       <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_340px]">
         <div className="card glow-card space-y-4 p-6">

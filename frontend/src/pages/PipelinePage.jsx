@@ -217,7 +217,7 @@ export default function PipelinePage() {
                 ))}
                 {!deals.isLoading && list.length === 0 && (
                   <p className="rounded-xl border border-dashed border-line px-3 py-6 text-center text-xs text-slate-600">
-                    {stage === "Cold" ? "Send leads here from Lead Finder" : "Drop a card here"}
+                    {stage === "Cold" ? "Send leads here from Find Leads" : "Drop a card here"}
                   </p>
                 )}
               </div>

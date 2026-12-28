@@ -61,3 +61,17 @@ export const EMAIL_LOG_TONES = {
   replied: "bg-emerald-500/15 text-emerald-300 ring-emerald-400/30",
   bounced: "bg-rose-500/15 text-rose-300 ring-rose-400/30",
 };
+
+/** Run Sync Replies and toast the result (header button and Settings → Email share this). */
+export function syncReplies(sync, toast) {
+  sync.mutate(undefined, {
+    onSuccess: ({ checked, replied, bounced }) => {
+      if (replied || bounced) {
+        toast.success(
+          [replied && `${replied} new ${replied === 1 ? "reply" : "replies"}`, bounced && `${bounced} bounced`].filter(Boolean).join(" · "),
+        );
+      } else toast.success(checked ? `No new replies (checked ${checked} emails)` : "No sent emails to check yet");
+    },
+    onError: (e) => toast.error(e.message),
+  });
+}

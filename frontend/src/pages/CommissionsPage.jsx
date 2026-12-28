@@ -27,7 +27,7 @@ export default function CommissionsPage() {
   return (
     <>
       <PageHeader
-        title="Commissions"
+        title="Results"
         description={
           isAdmin
             ? "Every dollar collected splits 25% rep / 45% engineering / 30% business."

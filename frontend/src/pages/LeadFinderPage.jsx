@@ -1,5 +1,4 @@
-import { useState } from "react";
-import { useOutletContext } from "react-router-dom";
+import { useOutletContext, useSearchParams } from "react-router-dom";
 import { useAuth } from "../auth/AuthContext.jsx";
 import LeadExplorer from "../components/LeadExplorer.jsx";
 import PageHeader from "../components/PageHeader.jsx";
@@ -9,7 +8,10 @@ import { EMPTY_FILTERS } from "../lib/filters.js";
 export default function LeadFinderPage() {
   const { filters, setFilters } = useOutletContext();
   const { isAdmin } = useAuth();
-  const [tab, setTab] = useState("explore");
+  // ?tab=pull opens "Pull new businesses" directly (Today's quick action links here)
+  const [params, setParams] = useSearchParams();
+  const tab = isAdmin && params.get("tab") === "pull" ? "pull" : "explore";
+  const setTab = (id) => setParams(id === "pull" ? { tab: "pull" } : {}, { replace: true });
 
   function openBatch(batchId) {
     setFilters({ ...EMPTY_FILTERS, batchId });
@@ -24,7 +26,7 @@ export default function LeadFinderPage() {
   return (
     <>
       <PageHeader
-        title="Lead Finder"
+        title="Find Leads"
         description="Small local businesses missing a website or the tools their industry needs — ready to call."
         actions={
           tabs.length > 1 && (

@@ -2,6 +2,8 @@ import { useEffect, useState } from "react";
 import { useAuth } from "../auth/AuthContext.jsx";
 import {
   useBookings,
+  useBusiness,
+  useBusinessEmails,
   useCallLogs,
   useCreateCallLog,
   useCreateDeal,
@@ -9,16 +11,24 @@ import {
   useUpdateDeal,
   useUsers,
 } from "../hooks/queries.js";
-import { displayDomain, money, OUTCOMES, outcomeTone, splitOf, STAGES, STAGE_STYLES, telHref, timeAgo, formatDateTime } from "../lib/format.js";
+import { displayDomain, money, OUTCOMES, outcomeTone, pitchHooks, splitOf, STAGES, STAGE_STYLES, telHref, timeAgo, toolsInUse, formatDateTime } from "../lib/format.js";
 import AiAudit, { WebsiteChecks } from "./AiAudit.jsx";
 import DemoVideo from "./DemoVideo.jsx";
-import EmailPanel from "./EmailPanel.jsx";
+import EmailPanel, { EmailHistory } from "./EmailPanel.jsx";
 import Drawer from "./ui/Drawer.jsx";
 import { Pill, StagePill } from "./ui/Pill.jsx";
 import { useToast } from "./ui/Toast.jsx";
 
+const TABS = [
+  ["overview", "Overview"],
+  ["pitch", "Pitch"],
+  ["activity", "Activity"],
+  ["deal", "Deal"],
+];
+
 /**
- * Slide-over for one business: contact info, its pipeline deal, a call-log form and call history.
+ * Slide-over for one business, split into the steps of a sale:
+ * Overview (call + log it), Pitch (audit, demo, email), Activity (everything that happened), Deal.
  * `business` needs at least { place_id, name }; pass `deal` when you already have it (Pipeline board).
  */
 export default function BusinessDrawer({ business, deal: dealProp, onClose }) {
@@ -42,55 +52,143 @@ export default function BusinessDrawer({ business, deal: dealProp, onClose }) {
         )
       }
     >
-      {open && (
-        <>
-          {/* call -> log it: the call log sits right under the Call button, deal details below */}
-          <ContactSection b={business} />
-          <WebsiteChecks placeId={placeId} />
-          <AiAudit placeId={placeId} />
-          <DemoVideo key={placeId} business={business} />
-          <OutreachTabs key={placeId} business={business} />
-          <Meetings placeId={placeId} />
-          <DealSection placeId={placeId} deal={deal} loading={!dealProp && lookup.isLoading} />
-        </>
-      )}
+      {open && <DrawerTabs key={placeId} business={business} deal={deal} dealLoading={!dealProp && lookup.isLoading} />}
     </Drawer>
   );
 }
 
-/** Calls | Email switcher for the outreach part of the drawer. */
-function OutreachTabs({ business }) {
-  const [tab, setTab] = useState("calls");
-  const tabs = [
-    ["calls", "📞 Calls"],
-    ["email", "✉ Email"],
-  ];
+function DrawerTabs({ business, deal, dealLoading }) {
+  const placeId = business.place_id;
+  const [tab, setTab] = useState("overview");
+  const calls = useCallLogs(placeId);
+  const emails = useBusinessEmails(placeId);
+  const activityCount = (calls.data?.length ?? 0) + (emails.data?.emails?.length ?? 0);
+
   return (
-    <section className="space-y-4">
-      <div className="flex rounded-xl border border-line bg-ink-900/60 p-1" role="tablist" aria-label="Outreach">
-        {tabs.map(([id, label]) => (
-          <button
-            key={id}
-            role="tab"
-            aria-selected={tab === id}
-            onClick={() => setTab(id)}
-            className={`flex-1 rounded-lg px-3 py-1.5 text-sm font-medium transition ${
-              tab === id ? "bg-accent/15 text-white ring-1 ring-inset ring-accent/40" : "text-slate-400 hover:text-white"
-            }`}
-          >
-            {label}
-          </button>
-        ))}
+    <>
+      {/* sticky under the drawer header while the tab content scrolls */}
+      <div className="sticky -top-5 z-10 -mx-5 -mt-5 border-b border-line bg-ink-900/95 px-5 py-2.5 backdrop-blur">
+        <div className="flex rounded-xl border border-line bg-ink-950/60 p-1" role="tablist" aria-label="Lead sections">
+          {TABS.map(([id, label]) => (
+            <button
+              key={id}
+              role="tab"
+              aria-selected={tab === id}
+              onClick={() => setTab(id)}
+              className={`flex-1 rounded-lg px-2 py-1.5 text-sm font-medium transition ${
+                tab === id ? "bg-accent/15 text-white ring-1 ring-inset ring-accent/40" : "text-slate-400 hover:text-white"
+              }`}
+            >
+              {label}
+              {id === "activity" && activityCount > 0 && <span className="ml-1 text-xs text-slate-500">{activityCount}</span>}
+            </button>
+          ))}
+        </div>
       </div>
-      {tab === "calls" ? (
+
+      {tab === "overview" && (
         <>
-          <CallLogForm placeId={business.place_id} />
-          <CallHistory placeId={business.place_id} />
+          <ContactSection b={business} />
+          <WhyThem placeId={placeId} onPitch={() => setTab("pitch")} />
+          <CallLogForm placeId={placeId} />
+          <PipelineStatus placeId={placeId} deal={deal} loading={dealLoading} onOpenDeal={() => setTab("deal")} />
+        </>
+      )}
+      {tab === "pitch" && (
+        <>
+          <WebsiteChecks placeId={placeId} />
+          <AiAudit placeId={placeId} />
+          <DemoVideo business={business} />
+          <Section title="Email pitch">
+            <EmailPanel business={business} />
+          </Section>
+        </>
+      )}
+      {tab === "activity" && (
+        <>
+          <Meetings placeId={placeId} />
+          <CallHistory placeId={placeId} />
+          <EmailHistory placeId={placeId} />
+        </>
+      )}
+      {tab === "deal" && <DealSection placeId={placeId} deal={deal} loading={dealLoading} />}
+    </>
+  );
+}
+
+const HOOK_TONES = {
+  red: "bg-rose-500/15 text-rose-300 ring-rose-400/30",
+  amber: "bg-amber-500/15 text-amber-300 ring-amber-400/30",
+  gray: "bg-slate-500/15 text-slate-300 ring-slate-400/30",
+};
+
+/** The talking points for the call: what they're missing, what they already use, the AI audit's one-liner. */
+function WhyThem({ placeId, onPitch }) {
+  const full = useBusiness(placeId); // Pipeline/Today pass a partial row; this has the audit fields
+  const b = full.data;
+  if (!b) return null;
+  const hooks = pitchHooks(b);
+  const using = toolsInUse(b);
+  return (
+    <Section
+      title="Why they need us"
+      action={
+        <button className="text-xs font-medium text-accent-2 hover:underline" onClick={onPitch}>
+          Full audit & pitch →
+        </button>
+      }
+    >
+      <div className="card space-y-2.5 p-4 text-sm">
+        {hooks.length > 0 ? (
+          <div className="flex flex-wrap gap-1.5">
+            {hooks.map((h) => (
+              <Pill key={h.key} className={HOOK_TONES[h.tone]}>{h.label}</Pill>
+            ))}
+          </div>
+        ) : (
+          <p className="text-slate-400">The website check found no gaps. Lead with the AI audit or a demo.</p>
+        )}
+        {using.length > 0 && <p className="text-xs text-slate-400">Already uses: {using.join(", ")}</p>}
+        {b.ai_audit_summary && <p className="line-clamp-3 text-slate-300">{b.ai_audit_summary}</p>}
+      </div>
+    </Section>
+  );
+}
+
+/** One line on the Overview tab: where this lead is in the pipeline, with the obvious next action. */
+function PipelineStatus({ placeId, deal, loading, onOpenDeal }) {
+  const toast = useToast();
+  const create = useCreateDeal();
+  if (loading) return null;
+  const isOpen = deal && ["Cold", "Demo Sent", "Meeting Booked"].includes(deal.stage);
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-line bg-ink-900/60 px-4 py-3 text-sm">
+      {isOpen ? (
+        <>
+          <span className="flex items-center gap-2 text-slate-400">
+            In pipeline: <StagePill stage={deal.stage} />
+            {deal.deal_value > 0 && <span className="text-white">{money(deal.deal_value)}</span>}
+          </span>
+          <button className="btn-ghost px-2.5 py-1 text-xs" onClick={onOpenDeal}>Edit deal</button>
         </>
       ) : (
-        <EmailPanel business={business} />
+        <>
+          <span className="text-slate-400">{deal ? <>Last deal: <StagePill stage={deal.stage} /></> : "Not in the pipeline yet."}</span>
+          <button
+            className="btn-primary px-3 py-1.5 text-xs"
+            disabled={create.isPending}
+            onClick={() =>
+              create.mutate(
+                { business_id: placeId },
+                { onSuccess: () => toast.success("Lead sent to Pipeline"), onError: (e) => toast.error(e.message) },
+              )
+            }
+          >
+            {create.isPending ? "Sending…" : "＋ Send to Pipeline"}
+          </button>
+        </>
       )}
-    </section>
+    </div>
   );
 }
 
@@ -144,7 +242,7 @@ function DealSection({ placeId, deal, loading }) {
   const toast = useToast();
   const create = useCreateDeal();
 
-  if (loading) return <Section title="Pipeline"><p className="text-sm text-slate-500">Loading…</p></Section>;
+  if (loading) return <Section title="Deal"><p className="text-sm text-slate-500">Loading…</p></Section>;
 
   if (!deal) {
     return (

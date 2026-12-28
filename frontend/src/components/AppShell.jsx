@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
+import { Link, NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { api } from "../api/client.js";
+import { syncReplies } from "../lib/email.js";
 import { useAuth } from "../auth/AuthContext.jsx";
 import { useGmailStatus, useSyncReplies } from "../hooks/queries.js";
 import BusinessLookup from "./BusinessLookup.jsx";
@@ -16,18 +17,17 @@ const Icon = ({ d, className = "h-4 w-4" }) => (
 );
 
 const NAV = [
-  { to: "/", label: "Lead Finder", short: "Leads", end: true, icon: "M21 21l-4.3-4.3M10.5 18a7.5 7.5 0 1 1 0-15 7.5 7.5 0 0 1 0 15z" },
+  { to: "/", label: "Today", end: true, icon: "M3 12h2M19 12h2M12 3v2M12 19v2M5.6 5.6l1.4 1.4M17 17l1.4 1.4M5.6 18.4 7 17M17 7l1.4-1.4M12 16a4 4 0 1 0 0-8 4 4 0 0 0 0 8z" },
+  { to: "/leads", label: "Find Leads", short: "Leads", icon: "M21 21l-4.3-4.3M10.5 18a7.5 7.5 0 1 1 0-15 7.5 7.5 0 0 1 0 15z" },
   { to: "/pipeline", label: "Pipeline", icon: "M4 4h4v16H4zM10 4h4v10h-4zM16 4h4v6h-4z" },
-  { to: "/commissions", label: "Commissions", icon: "M12 2v20M17 6.5c0-1.9-2.2-3-5-3s-5 1.1-5 3 2.2 2.7 5 3.5 5 1.6 5 3.5-2.2 3-5 3-5-1.1-5-3" },
-  { to: "/booking-link", label: "Booking Link", short: "Booking", icon: "M8 2v4M16 2v4M3 9h18M5 5h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2z" },
-  { to: "/team", label: "Team", admin: true, icon: "M17 20v-1a4 4 0 0 0-4-4H7a4 4 0 0 0-4 4v1M10 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM21 20v-1a4 4 0 0 0-3-3.9M15 3.1a4 4 0 0 1 0 7.8" },
+  { to: "/results", label: "Results", icon: "M12 2v20M17 6.5c0-1.9-2.2-3-5-3s-5 1.1-5 3 2.2 2.7 5 3.5 5 1.6 5 3.5-2.2 3-5 3-5-1.1-5-3" },
+  { to: "/settings", label: "Settings", icon: "M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z" },
 ];
 
 function Tabs({ className = "" }) {
-  const { isAdmin } = useAuth();
   return (
     <nav className={className} aria-label="Main">
-      {NAV.filter((n) => !n.admin || isAdmin).map((n) => (
+      {NAV.map((n) => (
         <NavLink
           key={n.to}
           to={n.to}
@@ -54,14 +54,13 @@ function Tabs({ className = "" }) {
 
 /** Phones/tablets: app-style tab bar pinned to the bottom, within thumb reach. */
 function BottomTabs() {
-  const { isAdmin } = useAuth();
   return (
     <nav
       className="fixed inset-x-0 bottom-0 z-40 border-t border-line bg-ink-900/95 pb-[env(safe-area-inset-bottom)] backdrop-blur lg:hidden"
       aria-label="Main"
     >
       <div className="mx-auto flex max-w-xl">
-        {NAV.filter((n) => !n.admin || isAdmin).map((n) => (
+        {NAV.map((n) => (
           <NavLink
             key={n.to}
             to={n.to}
@@ -136,87 +135,44 @@ function UserMenu() {
   );
 }
 
-const MAIL_ICON = "M4 6h16a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1zM3.5 7l8.5 6 8.5-6";
 const SYNC_ICON = "M20 11a8 8 0 0 0-14.9-3.5M4 4v4h4M4 13a8 8 0 0 0 14.9 3.5M20 20v-4h-4";
 
-/** Header controls for the shared Eden outreach mailbox: connection status / connect button, and Sync Replies. */
+/** Header: Sync Replies when the Eden mailbox is connected; otherwise a nudge to Settings → Email. */
 function EmailControls() {
   const { isAdmin } = useAuth();
   const toast = useToast();
   const status = useGmailStatus();
   const sync = useSyncReplies();
-  const [connecting, setConnecting] = useState(false);
   const s = status.data;
   if (!s) return null;
 
-  async function connect() {
-    setConnecting(true);
-    try {
-      const { url } = await api.gmailLoginUrl();
-      window.location.assign(url);
-    } catch (e) {
-      toast.error(e.message);
-      setConnecting(false);
-    }
-  }
-
-  function syncReplies() {
-    sync.mutate(undefined, {
-      onSuccess: ({ checked, replied, bounced }) => {
-        if (replied || bounced) {
-          toast.success(
-            [replied && `${replied} new ${replied === 1 ? "reply" : "replies"}`, bounced && `${bounced} bounced`].filter(Boolean).join(" · "),
-          );
-        } else toast.success(checked ? `No new replies (checked ${checked} emails)` : "No sent emails to check yet");
-      },
-      onError: (e) => toast.error(e.message),
-    });
-  }
-
   if (!s.connected) {
-    if (!isAdmin) {
-      return (
-        <span className="hidden items-center gap-2 rounded-lg px-2.5 py-1.5 text-xs text-slate-500 sm:inline-flex" title="Ask an admin to connect the Eden email">
-          <span className="h-2 w-2 rounded-full bg-slate-600" />
-          Email not connected
-        </span>
-      );
-    }
-    return (
-      <button
-        className="btn-ghost px-2.5 py-1.5 text-xs"
-        onClick={connect}
-        disabled={connecting || !s.configured}
-        title={s.configured ? "Sign in with the Eden Gmail account to send emails from the dashboard" : "Google OAuth settings are missing on the server"}
-      >
-        <Icon d={MAIL_ICON} />
-        <span className="hidden xl:inline">{connecting ? "Opening Google…" : s.configured ? "Connect Eden Email" : "Email not set up"}</span>
-      </button>
+    return isAdmin ? (
+      <Link to="/settings/email" className="btn-ghost px-2.5 py-1.5 text-xs" title="Connect the Eden Gmail account to send emails">
+        <span className="h-2 w-2 rounded-full bg-amber-400" />
+        <span className="hidden xl:inline">Connect email</span>
+      </Link>
+    ) : (
+      <span className="hidden items-center gap-2 rounded-lg px-2.5 py-1.5 text-xs text-slate-500 sm:inline-flex" title="Ask an admin to connect the Eden email">
+        <span className="h-2 w-2 rounded-full bg-slate-600" />
+        Email off
+      </span>
     );
   }
 
   return (
-    <div className="flex items-center gap-1.5">
-      <span
-        className="inline-flex items-center gap-2 rounded-lg border border-emerald-400/25 bg-emerald-500/10 px-2.5 py-1.5 text-xs font-medium text-emerald-200"
-        title={`Emails send from ${s.email}`}
-      >
-        <span className="h-2 w-2 rounded-full bg-emerald-400 shadow-[0_0_8px_rgb(52_211_153/0.8)]" />
-        <span className="hidden max-w-[14rem] truncate 2xl:inline">{s.email}</span>
-        <span className="2xl:hidden">Email</span>
+    <button
+      className="btn-ghost px-2.5 py-1.5 text-xs"
+      onClick={() => syncReplies(sync, toast)}
+      disabled={sync.isPending}
+      title={`Check ${s.email} for replies to sent emails`}
+    >
+      <span className="h-2 w-2 rounded-full bg-emerald-400 shadow-[0_0_8px_rgb(52_211_153/0.8)]" />
+      <span className={sync.isPending ? "animate-spin" : ""}>
+        <Icon d={SYNC_ICON} />
       </span>
-      <button className="btn-ghost px-2.5 py-1.5 text-xs" onClick={syncReplies} disabled={sync.isPending} title="Check Gmail for replies to sent emails">
-        <span className={sync.isPending ? "animate-spin" : ""}>
-          <Icon d={SYNC_ICON} />
-        </span>
-        <span className="hidden xl:inline">{sync.isPending ? "Syncing…" : "Sync Replies"}</span>
-      </button>
-      {isAdmin && (
-        <button className="hidden text-[11px] text-slate-500 hover:text-white 2xl:inline" onClick={connect} disabled={connecting} title="Connect a different Gmail account">
-          Switch
-        </button>
-      )}
-    </div>
+      <span className="hidden xl:inline">{sync.isPending ? "Syncing…" : "Sync Replies"}</span>
+    </button>
   );
 }
 
