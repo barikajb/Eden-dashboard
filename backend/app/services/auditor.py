@@ -9,6 +9,8 @@ response looks blocked or JS-rendered, or the fast fetch could not connect.
 
 import asyncio
 import logging
+from datetime import datetime, timedelta, timezone
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 import httpx
 
@@ -348,6 +350,36 @@ async def _audit_page_full(
     return result, html, final_url, resource_urls
 
 
+# Neon's free plan pauses the database after 5 idle minutes and allows 100 compute-hours a month.
+# So the idle worker must not touch the database every few minutes: new work arrives via wake()
+# (pull / import), and the slow re-check backlogs only run in work hours, when the keepalive
+# already holds the database awake.
+IDLE_CHECK_SECONDS = 6 * 3600
+WORK_START_HOUR, WORK_END_HOUR = 8, 20  # Mon–Fri, US Eastern (matches keepalive/)
+try:
+    _EASTERN = ZoneInfo("America/New_York")
+except ZoneInfoNotFoundError:  # slim images may ship without tz data
+    _EASTERN = timezone(timedelta(hours=-5))
+
+
+def in_work_hours(now: datetime | None = None) -> bool:
+    t = (now or datetime.now(timezone.utc)).astimezone(_EASTERN)
+    return t.weekday() < 5 and WORK_START_HOUR <= t.hour < WORK_END_HOUR
+
+
+def idle_timeout_seconds(now: datetime | None = None) -> float:
+    """How long the idle worker sleeps: until work hours start (backlogs resume), at most IDLE_CHECK_SECONDS."""
+    t = (now or datetime.now(timezone.utc)).astimezone(_EASTERN)
+    if in_work_hours(t):
+        return IDLE_CHECK_SECONDS
+    nxt = t.replace(hour=WORK_START_HOUR, minute=0, second=0, microsecond=0)
+    if t.hour >= WORK_START_HOUR:
+        nxt += timedelta(days=1)
+    while nxt.weekday() >= 5:
+        nxt += timedelta(days=1)
+    return max(60.0, min(IDLE_CHECK_SECONDS, (nxt - t).total_seconds()))
+
+
 class AuditWorker:
     def __init__(self, settings: Settings, client: httpx.AsyncClient):
         self.settings = settings
@@ -404,12 +436,13 @@ class AuditWorker:
                     max(1, self.settings.audit_concurrency),
                 )
                 if not rows:
-                    if await self._reaudit_backlog():
-                        continue
-                    if await self._scan_emails_backlog():
-                        continue
+                    if in_work_hours():
+                        if await self._reaudit_backlog():
+                            continue
+                        if await self._scan_emails_backlog():
+                            continue
                     try:
-                        await asyncio.wait_for(self._wake.wait(), timeout=300)
+                        await asyncio.wait_for(self._wake.wait(), timeout=idle_timeout_seconds())
                     except asyncio.TimeoutError:
                         pass
                     continue
