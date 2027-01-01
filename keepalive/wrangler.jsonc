@@ -1,4 +1,4 @@
-// Keeps the Render free-tier API awake (and the Neon database during work hours) so clicks don't hit a cold start.
+// Keeps the Render free-tier API awake so clicks don't hit a cold start (the Neon database is left free to pause).
 // Deploy from this folder with:  npx wrangler deploy
 {
   "name": "eden-api-keepalive",
@@ -7,7 +7,6 @@
   "workers_dev": false,
   "triggers": { "crons": ["*/4 * * * *"] },
   "vars": {
-    "TARGET_URL": "https://eden-dashboard-api.onrender.com/health",
-    "DB_URL": "https://eden-dashboard-api.onrender.com/health/db"
+    "TARGET_URL": "https://eden-dashboard-api.onrender.com/health"
   }
 }
